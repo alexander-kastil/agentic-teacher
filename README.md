@@ -1,6 +1,6 @@
 # Class Teacher for VS Code
 
-Browse and download [Class Builder](https://class-builder.app) classes, modules, demos, labs, and demo/lab assets directly into your workspace, and review corrections, profiles, and rule mastery from the `agentic-teacher` Claude Code mod.
+Browse [Class Builder](https://class-builder.app) classes, unpack demos, labs, and starter or solution assets straight into your workspace, and review rule holds, notes, and mastery progress from the `agentic-teacher` Claude Code mod right in the activity bar.
 
 ![Class Teacher in VS Code showing Classes, Corrections, and Progress views](docs/images/class-teacher-main.png)
 
@@ -12,36 +12,50 @@ Browse and download [Class Builder](https://class-builder.app) classes, modules,
 code --install-extension integrations-at.agentic-teacher
 ```
 
-2. Open the **Class Teacher** icon in the activity bar.
-3. In the **Classes** view, click **Sign In**, enter your Class Builder server URL (defaults to `https://class-builder-mcp.integrations.at`), and sign in with your account (browser OAuth, guest email/phone code, guest invitation code, or local account MFA).
-4. Expand any class to browse its modules, demos, labs, and starter/solution assets, and click the download icon to extract them straight into your workspace.
+2. Click the **Class Teacher** icon in the activity bar.
+3. In the **Classes** view, click **Sign In**, confirm your Class Builder server URL (defaults to `https://class-builder-mcp.integrations.at`), and authenticate with your account: browser OAuth (PKCE), guest email or phone code, a guest invitation code, or a local account with email MFA. Local dev servers without auth connect directly.
+4. Expand any class to browse its modules, demos, labs, and assets, then click the download icon to extract them ready to edit in your workspace.
 
-> Requires VS Code 1.100 or newer. Read the [setup guide](GUIDE.md) for configuring the `agentic-teacher` Claude Code mod and teacher profiles.
+> Requires VS Code 1.100 or newer. Read the [setup guide](GUIDE.md) to install the `agentic-teacher` Claude Code mod and author teacher profiles.
 
-## What it shows
+## Class Builder, SCORM, and VS Code
+
+[Class Builder](https://class-builder.app) is the platform where technical courses and online teachings are authored, hosted, and delivered. Different learning environments need different parts of a course, so Class Builder serves the same course across three delivery paths:
+
+| Delivery path | Format | What it carries | Where it runs |
+| --- | --- | --- | --- |
+| **LMS (SCORM)** | SCORM 1.2 or SCORM 2004 (3rd Edition) ZIP (up to 500 MB) | Standalone web player, rendered slides, narration films, and an optional graded quiz (75% pass mark) | Any SCORM-compatible LMS |
+| **Web player & MCP** | Class Builder web app and MCP server | Teleprompter playback, interactive quizzes, setup guides, labs, demos, and personal cloud sync or ZIP download | Browser and MCP clients |
+| **VS Code (Class Teacher)** | Extracted workspace files | Full classes, modules, demo and lab markdown guides, and starter, solution, and file assets unpacked ready to edit | VS Code |
+
+SCORM packages from Class Builder deliberately leave out hands-on labs, demos, and code assets so LMS imports stay self-contained around slides, narration, and graded assessments. **Class Teacher** handles the coding side of the same course inside VS Code: participants pull down the labs, demos, and starter or solution assets visible to their account and work on real code while the `agentic-teacher` mod checks edits against the course's rules.
+
+When you run **Download Class**, the extension fetches the full course export (`GET /api/courses/{id}/export`, including `class-builder-course.json`, `class-builder-mapping.json`, guides, slides, and assets) if your account holds technical edit rights and unpacks nested demo and lab asset archives directly into their repository paths beside the guides; otherwise it assembles the class from the course, module, setup, lab, demo, and asset endpoints visible to your account.
+
+## Views
 
 The **Class Teacher** activity bar container opens four views:
 
-- **Classes**: connects to your Class Builder server (`agenticTeacher.serverUrl`) with user sign-in stored in VS Code SecretStorage. Lists every class visible to your account (`Course → Module → Demo / Lab → Asset`). Inline buttons and commands download and extract a whole class, a module, a single demo or lab (markdown guide + starter/solution/file assets), an individual asset, or all demo & lab assets directly into your workspace.
-- **Corrections**: one node per Claude Code session, newest first, with counts (`held`, `notes`, `passed`). Under it, every hold, every gate note (verdict `note`: a mastered rule or past `maxHolds`, let through) and every review note. Passes are counted but not listed. A hold that broke several rules shows `+N more` and expands into one child per rule with its `Source`. Clicking an entry with a path opens that file. The thumbs up and thumbs down buttons record your verdict; Disagree asks for an optional comment (Enter skips it, Escape cancels). The right-click menu has **Show Correction**.
-- **Profiles**: every profile file in `.work/agentic-teacher/` (`README.md` and `*.draft.md` excluded) with its `## rule` headings as children. Clicking a rule opens the file at that heading.
-- **Progress**: reads `.work/agentic-teacher/log/progress.json`. One node per profile (`N of M mastered`), under it every rule with its holds and passes since the last hold; a check icon marks a mastered rule.
+- **Classes**: lists every course visible to your signed-in account (`Course > Module > Demo / Lab > Asset`), with sessions kept in VS Code SecretStorage. Inline download icons unpack a whole class, a module, a single demo or lab (`README.md` plus its assets), an individual asset, or all demo and lab assets into your workspace.
+- **Corrections**: a correction is a rule hold or review note from a Claude Code session, linked to the file it names. Each session appears newest first with counts (`held`, `notes`, `passed`), listing holds, gate notes (verdict `note` for a mastered rule or a file past `maxHolds`), and review notes. A multi-rule hold shows `+N more` and expands into one child per rule with its `Source`. Click an entry to open its file, use thumbs up (**Agree**) or thumbs down (**Disagree**, with optional comment) to record feedback, or right-click and choose **Show Correction** for the full detail panel.
+- **Profiles**: lists every profile file in `.work/agentic-teacher/` (`README.md` and `*.draft.md` excluded) with its `## rule` headings as children. Click a rule to jump straight to that heading.
+- **Progress**: reads `.work/agentic-teacher/log/progress.json`, grouping rules by profile (`N of M mastered`) with hold counts, passes since the last hold, and a check icon once mastered.
 
-The status bar shows `Teacher: <holds> held · <notes> notes` for the workspace; clicking it focuses the Corrections view.
+The status bar shows `Teacher: <holds> held · <notes> notes` for the open workspace; clicking it focuses **Corrections**.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| **Class Teacher: Sign In** | Connect to a Class Builder server (OAuth browser, guest email/phone code, invitation code, local MFA, or local dev server) |
-| **Class Teacher: Sign Out** | Clear the stored session from VS Code SecretStorage |
-| **Class Teacher: Refresh Classes** | Reload classes, modules, demos, labs, and assets from the server |
-| **Class Teacher: Download Class** | Download and extract a full class (including demo and lab assets) into the workspace |
+| **Class Teacher: Sign In** | Connect to a Class Builder server and store the session in SecretStorage |
+| **Class Teacher: Sign Out** | Clear the stored session |
+| **Class Teacher: Refresh Classes** | Reload classes, modules, demos, labs, and assets |
+| **Class Teacher: Download Class** | Download and extract a full class with unpacked demo and lab assets |
 | **Class Teacher: Download Demo & Lab Assets** | Download and extract all demo and lab assets of a class |
 | **Class Teacher: Download Module** | Download a module's knowledge markdown, demos, labs, and assets |
 | **Class Teacher: Download Demo** | Download a demo guide (`README.md`) and extract its assets |
-| **Class Teacher: Download Lab** | Download a lab guide (`README.md`) and extract its starter/solution assets |
-| **Class Teacher: Show Correction** | Open a read-only panel with all violations, `Source` lines, mode, precheck, and held action |
+| **Class Teacher: Download Lab** | Download a lab guide (`README.md`) and extract its starter and solution assets |
+| **Class Teacher: Show Correction** | Open a read-only panel with all violations, `Source` lines, mode, precheck result, and held action |
 | **Class Teacher: Open Welcome** | Open the **Get started with Class Teacher** walkthrough |
 
 ## Settings
@@ -50,14 +64,14 @@ The status bar shows `Teacher: <holds> held · <notes> notes` for the workspace;
 | --- | --- | --- |
 | `agenticTeacher.serverUrl` | `https://class-builder-mcp.integrations.at` | Base URL of the Class Builder server |
 
-## Mod files read locally
+## Local mod files
 
 Written by the `agentic-teacher` Claude Code mod under the workspace root:
 
-- `.work/agentic-teacher/<profile>.md`: front matter (`name`, `applies`, `watch`, `gate`, `mode`) followed by `## <rule>` sections; a `Source: <text>` line inside a section names that rule's source.
+- `.work/agentic-teacher/<profile>.md`: front matter (`name`, `applies`, `watch`, `gate`, `mode`) followed by `## <rule>` sections; a `Source: <text>` line inside a section names the rule's source.
 - `.work/agentic-teacher/log/<sessionId>.jsonl`: one JSON object per line (`gate` and `review` entries). Malformed lines are skipped.
-- `.work/agentic-teacher/log/progress.json`: per-profile rule holds, passes since hold, and mastery status.
-- `.work/agentic-teacher/log/feedback.jsonl`: append-only log of Agree / Disagree verdicts recorded from the Corrections view; the latest line per correction wins.
+- `.work/agentic-teacher/log/progress.json`: per-profile rule holds, passes since hold, and mastery flags.
+- `.work/agentic-teacher/log/feedback.jsonl`: append-only log of Agree and Disagree verdicts from **Corrections**; the latest line per correction wins and is fed back to the mod.
 
 ## License
 
