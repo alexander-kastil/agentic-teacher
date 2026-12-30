@@ -1,0 +1,356 @@
+{
+  "name": "agentic-teacher",
+  "displayName": "Class Teacher",
+  "description": "Browse and download Class Builder classes, demos, labs and assets in VS Code, and review agentic-teacher corrections, profiles and rule progress.",
+  "version": "0.3.0",
+  "publisher": "integrations-at",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1F1E1D",
+    "theme": "dark"
+  },
+  "author": {
+    "name": "Alexander Kastil",
+    "email": "alexander.kastil@integrations.at",
+    "url": "https://integrations.at/"
+  },
+  "homepage": "https://class-builder.app",
+  "bugs": {
+    "url": "https://github.com/alexander-kastil/agentic-teacher/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexander-kastil/agentic-teacher.git"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "teacher",
+    "agent",
+    "learning"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "workspaceContains:.work/agentic-teacher"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agenticTeacher",
+          "title": "Class Teacher",
+          "icon": "media/teacher-mark.svg"
+        }
+      ]
+    },
+    "views": {
+      "agenticTeacher": [
+        {
+          "id": "agenticTeacher.classes",
+          "name": "Classes"
+        },
+        {
+          "id": "agenticTeacher.corrections",
+          "name": "Corrections"
+        },
+        {
+          "id": "agenticTeacher.profiles",
+          "name": "Profiles"
+        },
+        {
+          "id": "agenticTeacher.progress",
+          "name": "Progress"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Class Teacher",
+      "properties": {
+        "agenticTeacher.serverUrl": {
+          "type": "string",
+          "default": "https://class-builder-mcp.integrations.at",
+          "description": "Base URL of the Class Builder server."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "agenticTeacher.signIn",
+        "title": "Sign In",
+        "category": "Class Teacher",
+        "icon": "$(account)"
+      },
+      {
+        "command": "agenticTeacher.signOut",
+        "title": "Sign Out",
+        "category": "Class Teacher",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "agenticTeacher.refreshClasses",
+        "title": "Refresh Classes",
+        "category": "Class Teacher",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agenticTeacher.downloadClass",
+        "title": "Download Class",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.downloadClassAssets",
+        "title": "Download Demo & Lab Assets",
+        "category": "Class Teacher",
+        "icon": "$(package)"
+      },
+      {
+        "command": "agenticTeacher.downloadModule",
+        "title": "Download Module",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.downloadDemo",
+        "title": "Download Demo",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.downloadLab",
+        "title": "Download Lab",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.downloadAsset",
+        "title": "Download Asset",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.agree",
+        "title": "Agree",
+        "category": "Class Teacher",
+        "icon": "$(thumbsup)"
+      },
+      {
+        "command": "agenticTeacher.disagree",
+        "title": "Disagree",
+        "category": "Class Teacher",
+        "icon": "$(thumbsdown)"
+      },
+      {
+        "command": "agenticTeacher.showCorrection",
+        "title": "Show Correction",
+        "category": "Class Teacher"
+      },
+      {
+        "command": "agenticTeacher.openWelcome",
+        "title": "Open Welcome",
+        "category": "Class Teacher",
+        "icon": "$(book)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "agenticTeacher.refreshClasses",
+          "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agenticTeacher.signIn",
+          "when": "view == agenticTeacher.classes && !agenticTeacher.signedIn",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agenticTeacher.signOut",
+          "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agenticTeacher.downloadClass",
+          "when": "view == agenticTeacher.classes && viewItem == course",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.downloadClass",
+          "when": "view == agenticTeacher.classes && viewItem == course",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agenticTeacher.downloadClassAssets",
+          "when": "view == agenticTeacher.classes && viewItem == course",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agenticTeacher.downloadModule",
+          "when": "view == agenticTeacher.classes && viewItem == module",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.downloadDemo",
+          "when": "view == agenticTeacher.classes && viewItem == demo",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.downloadLab",
+          "when": "view == agenticTeacher.classes && viewItem == lab",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.downloadAsset",
+          "when": "view == agenticTeacher.classes && viewItem == asset",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.agree",
+          "when": "view == agenticTeacher.corrections && viewItem == correction",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticTeacher.disagree",
+          "when": "view == agenticTeacher.corrections && viewItem == correction",
+          "group": "inline@2"
+        },
+        {
+          "command": "agenticTeacher.showCorrection",
+          "when": "view == agenticTeacher.corrections && viewItem == correction",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agenticTeacher.agree",
+          "when": "false"
+        },
+        {
+          "command": "agenticTeacher.disagree",
+          "when": "false"
+        },
+        {
+          "command": "agenticTeacher.downloadAsset",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "agenticTeacher.classes",
+        "contents": "Sign in to browse and download classes, demos, labs and assets.\n[Sign In](command:agenticTeacher.signIn)",
+        "when": "!agenticTeacher.signedIn"
+      },
+      {
+        "view": "agenticTeacher.corrections",
+        "contents": "No teacher log in this workspace yet. The agentic-teacher mod writes one to .work/agentic-teacher/log/ as soon as a Claude Code session runs with a teacher profile.\n[Get started with Class Teacher](command:agenticTeacher.openWelcome)",
+        "when": "!agenticTeacher.hasLog"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "getStarted",
+        "title": "Get started with Class Teacher",
+        "description": "Set up the agentic-teacher Claude Code mod, add a teacher profile and follow its corrections in VS Code.",
+        "steps": [
+          {
+            "id": "whatItDoes",
+            "title": "What the teacher does",
+            "description": "A second model watches your Claude Code session, holds edits that break your repo's teaching rules and feeds notes back.\n[Open the Corrections view](command:agenticTeacher.corrections.focus)",
+            "media": {
+              "markdown": "media/walkthrough/01-what-it-does.md"
+            },
+            "completionEvents": [
+              "onStepSelected"
+            ]
+          },
+          {
+            "id": "installMod",
+            "title": "Install the agentic-teacher mod",
+            "description": "Add the agentic-teacher marketplace and install the mod in Claude Code, or load a local checkout with --plugin-dir.",
+            "media": {
+              "markdown": "media/walkthrough/02-install-mod.md"
+            },
+            "completionEvents": [
+              "onStepSelected"
+            ]
+          },
+          {
+            "id": "addProfile",
+            "title": "Add a teacher profile",
+            "description": "Create .work/agentic-teacher/<name>.md in your repo: front matter plus one ## section per rule, each with a Source line.\n[Show the Profiles view](command:agenticTeacher.profiles.focus)",
+            "media": {
+              "markdown": "media/walkthrough/03-add-profile.md"
+            },
+            "completionEvents": [
+              "onView:agenticTeacher.profiles"
+            ]
+          },
+          {
+            "id": "runLab",
+            "title": "Run a lab and watch holds",
+            "description": "Work through a lab with Claude Code. Every held edit shows up in the Corrections view.\n[Show the Corrections view](command:agenticTeacher.corrections.focus)",
+            "media": {
+              "markdown": "media/walkthrough/04-run-lab.md"
+            },
+            "completionEvents": [
+              "onView:agenticTeacher.corrections"
+            ]
+          },
+          {
+            "id": "giveFeedback",
+            "title": "Review corrections and give feedback",
+            "description": "Open a correction, then press Agree or Disagree. Disagreements are sent back to the teacher so it stops repeating them.\n[Show a correction](command:agenticTeacher.showCorrection)",
+            "media": {
+              "markdown": "media/walkthrough/05-feedback.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticTeacher.agree",
+              "onCommand:agenticTeacher.disagree",
+              "onCommand:agenticTeacher.showCorrection"
+            ]
+          },
+          {
+            "id": "trackProgress",
+            "title": "Track your progress",
+            "description": "The Progress view lists every rule you were held for, its passes since the last hold and a check once you mastered it.\n[Show the Progress view](command:agenticTeacher.progress.focus)",
+            "media": {
+              "markdown": "media/walkthrough/06-progress.md"
+            },
+            "completionEvents": [
+              "onView:agenticTeacher.progress"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test:unit": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
+    "test:integration": "npm run compile && vscode-test",
+    "test": "npm run test:unit && vscode-test",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.5",
+    "@types/vscode": "^1.100.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.0.0",
+    "mocha": "^12.0.3",
+    "typescript": "^5.9.3"
+  }
+}

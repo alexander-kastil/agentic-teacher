@@ -1,0 +1,379 @@
+import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as http from "node:http";
+import * as os from "node:os";
+import * as path from "node:path";
+import * as zlib from "node:zlib";
+import type { AddressInfo } from "node:net";
+import * as vscode from "vscode";
+import type { TeacherApi } from "../../src/extension";
+import type { DownloadResult } from "../../src/classDownloader";
+
+function buildZip(entries: Array<{ name: string; data: string }>): Buffer {
+  const localParts: Buffer[] = [];
+  const cdParts: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name, "utf8");
+    const raw = Buffer.from(entry.data, "utf8");
+    const comp = zlib.deflateRawSync(raw);
+    const crc = zlib.crc32(raw) >>> 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(comp.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    localParts.push(local, nameBuf, comp);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x0800, 8);
+    cd.writeUInt16LE(8, 10);
+    cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(comp.length, 20);
+    cd.writeUInt32LE(raw.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    cdParts.push(cd, nameBuf);
+    offset += local.length + nameBuf.length + comp.length;
+  }
+  const cdBuf = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+describe("Class Teacher extension", () => {
+  let api: TeacherApi;
+  const root = () => vscode.workspace.workspaceFolders![0].uri.fsPath;
+  const feedbackFile = () => path.join(root(), ".work", "agentic-teacher", "log", "feedback.jsonl");
+
+  before(async () => {
+    const ext = vscode.extensions.getExtension<TeacherApi>("integrations-at.agentic-teacher");
+    assert.ok(ext, "extension is installed in the test host");
+    api = await ext.activate();
+    assert.equal(ext.isActive, true);
+  });
+
+  it("registers its commands", async () => {
+    const all = await vscode.commands.getCommands(true);
+    for (const id of [
+      "agenticTeacher.agree",
+      "agenticTeacher.disagree",
+      "agenticTeacher.showCorrection",
+      "agenticTeacher.openWelcome",
+      "agenticTeacher.corrections.focus",
+      "agenticTeacher.progress.focus",
+      "agenticTeacher.classes.focus",
+      "agenticTeacher.signIn",
+      "agenticTeacher.signOut",
+      "agenticTeacher.refreshClasses",
+      "agenticTeacher.downloadClass",
+      "agenticTeacher.downloadClassAssets",
+      "agenticTeacher.downloadModule",
+      "agenticTeacher.downloadDemo",
+      "agenticTeacher.downloadLab",
+      "agenticTeacher.downloadAsset",
+    ]) {
+      assert.ok(all.includes(id), `${id} registered`);
+    }
+  });
+
+  it("contributes the walkthrough, its step files, the icon and the Corrections welcome view", () => {
+    const ext = vscode.extensions.getExtension("integrations-at.agentic-teacher")!;
+    const pkg = ext.packageJSON;
+    const walk = pkg.contributes.walkthroughs[0];
+    assert.equal(walk.id, "getStarted");
+    assert.equal(walk.title, "Get started with Class Teacher");
+    assert.equal(walk.steps.length, 6);
+    for (const step of walk.steps) assert.ok(fs.existsSync(path.join(ext.extensionPath, step.media.markdown)), step.media.markdown);
+    assert.ok(fs.existsSync(path.join(ext.extensionPath, pkg.icon)), "extension icon exists");
+    const welcome = pkg.contributes.viewsWelcome.find((w: { view: string }) => w.view === "agenticTeacher.corrections");
+    assert.match(welcome.contents, /command:agenticTeacher\.openWelcome/);
+    assert.equal(welcome.when, "!agenticTeacher.hasLog");
+  });
+
+  it("Open Welcome runs without error", async () => {
+    await vscode.commands.executeCommand("agenticTeacher.openWelcome");
+  });
+
+  it("Corrections tree returns the fixture sessions and entries", () => {
+    const sessions = api.corrections.getChildren();
+    assert.deepEqual(
+      sessions.map((n) => api.corrections.getTreeItem(n).label),
+      ["sess-new", "sess-old"],
+    );
+    const entries = api.corrections.getChildren(sessions[0]);
+    const items = entries.map((n) => api.corrections.getTreeItem(n));
+    assert.deepEqual(items.map((i) => i.label), ["No any types", "Small functions", "Tests assert behavior", "Small functions"]);
+    assert.equal(items[0].description, "clean-code · src/util.ts · +1 more");
+    assert.equal(items[0].command?.command, "vscode.open");
+    assert.equal(items[0].collapsibleState, vscode.TreeItemCollapsibleState.Collapsed, "a hold with two violations has children");
+    assert.equal((items[0].iconPath as vscode.ThemeIcon).id, "debug-pause");
+    assert.equal((items[1].iconPath as vscode.ThemeIcon).id, "comment", "a gate note appears as a note");
+    assert.equal(items[1].collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.equal(items[2].command, undefined, "review notes without a path have no open command");
+    assert.equal(api.corrections.getTreeItem(sessions[0]).description?.toString().startsWith("1 held · 3 notes · 2 passed"), true);
+    assert.equal(api.corrections.getChildren(sessions[1]).length, 1);
+    assert.equal(api.statusBar.text, "$(mortar-board) Teacher: 2 held · 3 notes");
+  });
+
+  it("a hold lists every violation with its Source, mode and precheck", () => {
+    const hold = api.corrections.getChildren(api.corrections.getChildren()[0])[0];
+    const tip = String(api.corrections.getTreeItem(hold).tooltip);
+    assert.match(tip, /No any types/);
+    assert.match(tip, /Descriptive names/);
+    assert.match(tip, /Source: TypeScript handbook, Everyday Types/);
+    assert.match(tip, /Source: Clean Code, chapter 2/);
+    assert.match(tip, /Mode: socratic/);
+    assert.match(tip, /Precheck: suspicious/);
+    const children = api.corrections.getChildren(hold).map((n) => api.corrections.getTreeItem(n));
+    assert.deepEqual(children.map((c) => c.label), ["No any types", "Descriptive names"]);
+    assert.deepEqual(children.map((c) => c.description), ["Source: TypeScript handbook, Everyday Types", "Source: Clean Code, chapter 2"]);
+  });
+
+  it("a v1 hold still shows its rule and note", () => {
+    const old = api.corrections.getChildren(api.corrections.getChildren()[1])[0];
+    const item = api.corrections.getTreeItem(old);
+    assert.equal(item.label, "No any types");
+    assert.match(String(item.tooltip), /Give it an explicit type/);
+    assert.equal(api.corrections.getChildren(old).length, 0);
+  });
+
+  it("Profiles tree lists profiles and their rules", () => {
+    const profiles = api.profiles.getChildren();
+    assert.deepEqual(profiles.map((n) => api.profiles.getTreeItem(n).label), ["clean-code", "testing"]);
+    const rules = api.profiles.getChildren(profiles[0]).map((n) => api.profiles.getTreeItem(n));
+    assert.deepEqual(rules.map((r) => r.label), ["No any types", "Small functions", "Descriptive names"]);
+    const opts = rules[1].command?.arguments?.[1] as { selection: vscode.Range };
+    assert.equal(opts.selection.start.line, 13);
+  });
+
+  it("Progress tree lists profiles and rules from progress.json", () => {
+    const profiles = api.progress.getChildren();
+    const profileItems = profiles.map((n) => api.progress.getTreeItem(n));
+    assert.deepEqual(profileItems.map((i) => i.label), ["clean-code", "testing"]);
+    assert.equal(profileItems[0].description, "1 of 2 mastered");
+    const rules = api.progress.getChildren(profiles[0]).map((n) => api.progress.getTreeItem(n));
+    assert.deepEqual(rules.map((r) => r.label), ["No any types", "Small functions"]);
+    assert.equal(rules[0].description, "3 holds · 0 passes since hold");
+    assert.equal(rules[1].description, "1 holds · 3 passes since hold");
+    assert.equal((rules[1].iconPath as vscode.ThemeIcon).id, "check");
+    assert.notEqual((rules[0].iconPath as vscode.ThemeIcon).id, "check");
+  });
+
+  it("Agree appends a feedback line and the tree shows the verdict", async () => {
+    assert.equal(fs.existsSync(feedbackFile()), false, "fresh workspace copy has no feedback yet");
+    const entry = api.corrections.getChildren(api.corrections.getChildren()[0])[0];
+    await vscode.commands.executeCommand("agenticTeacher.agree", entry);
+    const lines = fs.readFileSync(feedbackFile(), "utf8").trimEnd().split("\n");
+    assert.equal(lines.length, 1);
+    const fb = JSON.parse(lines[0]);
+    assert.equal(fb.verdict, "agree");
+    assert.equal(fb.session, "sess-new");
+    assert.equal(fb.kind, "gate");
+    assert.equal(fb.index, 0);
+    assert.equal(fb.entryAt, 1759826580000);
+    assert.equal(fb.rule, "No any types");
+    assert.equal(fb.path, "src/util.ts");
+    assert.equal(typeof fb.at, "number");
+    const fresh = api.corrections.getChildren(api.corrections.getChildren()[0])[0];
+    assert.match(String(api.corrections.getTreeItem(fresh).description), /agreed$/);
+  });
+
+  it("Disagree with a comment appends a second line", async () => {
+    const note = api.corrections.getChildren(api.corrections.getChildren()[0])[3];
+    await vscode.commands.executeCommand("agenticTeacher.disagree", note, "render is a lookup table");
+    const lines = fs.readFileSync(feedbackFile(), "utf8").trimEnd().split("\n");
+    assert.equal(lines.length, 2);
+    const fb = JSON.parse(lines[1]);
+    assert.deepEqual([fb.verdict, fb.kind, fb.index, fb.comment], ["disagree", "review", 1, "render is a lookup table"]);
+  });
+
+  it("Show Correction opens a webview with the held action", async () => {
+    const entry = api.corrections.getChildren(api.corrections.getChildren()[0])[0];
+    const panel = (await vscode.commands.executeCommand("agenticTeacher.showCorrection", entry)) as vscode.WebviewPanel;
+    assert.ok(panel);
+    assert.match(panel.webview.html, /Held action/);
+    assert.match(panel.webview.html, /export function load\(\): any/);
+    assert.match(panel.webview.html, /Violations/);
+    assert.match(panel.webview.html, /Descriptive names/);
+    assert.match(panel.webview.html, /Clean Code, chapter 2/);
+    assert.match(panel.webview.html, /socratic/);
+    assert.match(panel.webview.html, /suspicious/);
+    panel.dispose();
+  });
+
+  it("picks up a new session file written by the mod", async () => {
+    const file = path.join(root(), ".work", "agentic-teacher", "log", "sess-live.jsonl");
+    const line = { at: Date.now(), kind: "gate", profile: "clean-code", path: "src/app.ts", verdict: "hold", rule: "No any types", note: "live", sentChars: 1 };
+    fs.writeFileSync(file, JSON.stringify(line) + "\n");
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline && api.corrections.sessions[0]?.id !== "sess-live") await new Promise((r) => setTimeout(r, 200));
+    assert.equal(api.corrections.sessions[0]?.id, "sess-live", "watcher refreshed the tree");
+    assert.equal(api.statusBar.text, "$(mortar-board) Teacher: 3 held · 3 notes");
+  });
+
+  it("picks up a progress.json rewrite by the mod", async () => {
+    const file = path.join(root(), ".work", "agentic-teacher", "log", "progress.json");
+    const next = {
+      updatedAt: Date.now(),
+      masterAfter: 3,
+      profiles: { "clean-code": { "No any types": { holds: 3, passesSinceHold: 3, mastered: true } } },
+    };
+    fs.writeFileSync(file, JSON.stringify(next));
+    const deadline = Date.now() + 15000;
+    const mastered = () => api.progress.progress?.profiles["clean-code"]?.["No any types"]?.mastered === true;
+    while (Date.now() < deadline && !mastered()) await new Promise((r) => setTimeout(r, 200));
+    assert.equal(mastered(), true, "watcher refreshed the Progress view");
+    assert.deepEqual(api.progress.getChildren().map((n) => api.progress.getTreeItem(n).label), ["clean-code"]);
+  });
+
+  it("Classes view browses courses, modules, demos, labs and assets and downloads them to disk", async () => {
+    const starterZip = buildZip([{ name: "starter/index.ts", data: "export const a = 1;\n" }]);
+    const exportZip = buildZip([
+      { name: "class-builder-course.json", data: JSON.stringify({ slug: "demo-class", title: "Demo Class" }) },
+      { name: "01-intro/labs/lab-1/README.md", data: "# Exported Lab\n" },
+    ]);
+    const assetsZip = buildZip([{ name: "01-intro/demos/demo-1/run.sh", data: "echo hi\n" }]);
+
+    const server = http.createServer((req, res) => {
+      if (req.url === "/api/auth/me") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ name: "Test User", roles: ["Administrator"], permissions: ["*"], isGuest: false }));
+        return;
+      }
+      if (req.url === "/api/courses") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify([{ id: "c1", slug: "demo-class", title: "Demo Class", description: "", language: "en", moduleCount: 1, slideCount: 1, labCount: 1, demoCount: 1 }]),
+        );
+        return;
+      }
+      if (req.url === "/api/courses/c1") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({
+            id: "c1",
+            slug: "demo-class",
+            title: "Demo Class",
+            description: "",
+            language: "en",
+            modules: [
+              {
+                id: "m1",
+                sequence: 1,
+                slug: "01-intro",
+                title: "Introduction",
+                slideCount: 1,
+                labCount: 1,
+                demoCount: 1,
+                labs: [{ id: "l1", sequence: 1, slug: "lab-1", title: "First Lab" }],
+                demos: [{ id: "d1", sequence: 1, slug: "demo-1", title: "First Demo" }],
+              },
+            ],
+          }),
+        );
+        return;
+      }
+      if (req.url === "/api/modules/m1") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({
+            id: "m1",
+            sequence: 1,
+            slug: "01-intro",
+            title: "Introduction",
+            knowledgeMarkdown: "# Intro\n",
+            courseId: "c1",
+            courseSlug: "demo-class",
+            assetsUrl: "k/sig/classes/demo-class/class-builder/assets/demo-class-assets.zip",
+            labs: [{ id: "l1", sequence: 1, slug: "lab-1", title: "First Lab", downloads: [{ kind: "starter", name: "starter", url: "k/sig/classes/demo-class/class-builder/downloads/starter.zip" }] }],
+            demos: [{ id: "d1", sequence: 1, slug: "demo-1", title: "First Demo", downloads: [{ kind: "file", name: "run.sh", url: "k/sig/classes/demo-class/class-builder/downloads/run.sh" }] }],
+          }),
+        );
+        return;
+      }
+      if (req.url === "/api/labs/l1") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({ id: "l1", moduleId: "m1", sequence: 1, slug: "lab-1", title: "First Lab", markdownContent: "# First Lab Guide\n" }),
+        );
+        return;
+      }
+      if (req.url === "/api/demos/d1") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({ id: "d1", moduleId: "m1", sequence: 1, slug: "demo-1", title: "First Demo", markdownContent: "# First Demo Guide\n" }),
+        );
+        return;
+      }
+      if (req.url === "/api/courses/c1/export") {
+        res.writeHead(200, { "Content-Type": "application/zip" }).end(exportZip);
+        return;
+      }
+      if (req.url === "/media/k/sig/classes/demo-class/class-builder/downloads/starter.zip") {
+        res.writeHead(200, { "Content-Type": "application/zip" }).end(starterZip);
+        return;
+      }
+      if (req.url === "/media/k/sig/classes/demo-class/class-builder/downloads/run.sh") {
+        res.writeHead(200, { "Content-Type": "text/plain" }).end("echo hi\n");
+        return;
+      }
+      if (req.url === "/media/k/sig/classes/demo-class/class-builder/assets/demo-class-assets.zip") {
+        res.writeHead(200, { "Content-Type": "application/zip" }).end(assetsZip);
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), "agentic-teacher-ext-dl-"));
+    try {
+      await vscode.commands.executeCommand("agenticTeacher.signIn", base);
+      const courses = await api.classes.getChildren();
+      assert.equal(courses.length, 1);
+      assert.equal(api.classes.getTreeItem(courses[0]).label, "Demo Class");
+
+      const modules = await api.classes.getChildren(courses[0]);
+      assert.equal(modules.length, 1);
+      assert.equal(api.classes.getTreeItem(modules[0]).label, "1. Introduction");
+
+      const items = await api.classes.getChildren(modules[0]);
+      assert.deepEqual(
+        items.map((n) => api.classes.getTreeItem(n).label),
+        ["First Demo", "First Lab"],
+      );
+
+      const labAssets = await api.classes.getChildren(items[1]);
+      assert.equal(labAssets.length, 1);
+      assert.equal(api.classes.getTreeItem(labAssets[0]).label, "starter");
+
+      const classRes = (await vscode.commands.executeCommand("agenticTeacher.downloadClass", courses[0], path.join(dest, "cls"))) as DownloadResult;
+      assert.equal(fs.readFileSync(path.join(classRes.rootDir, "01-intro", "labs", "lab-1", "README.md"), "utf8"), "# Exported Lab\n");
+
+      const labRes = (await vscode.commands.executeCommand("agenticTeacher.downloadLab", items[1], path.join(dest, "lab"))) as DownloadResult;
+      assert.equal(fs.readFileSync(path.join(labRes.rootDir, "README.md"), "utf8"), "# First Lab Guide\n");
+      assert.equal(fs.readFileSync(path.join(labRes.rootDir, "starter", "index.ts"), "utf8"), "export const a = 1;\n");
+
+      const demoRes = (await vscode.commands.executeCommand("agenticTeacher.downloadDemo", items[0], path.join(dest, "demo"))) as DownloadResult;
+      assert.equal(fs.readFileSync(path.join(demoRes.rootDir, "README.md"), "utf8"), "# First Demo Guide\n");
+      assert.equal(fs.readFileSync(path.join(demoRes.rootDir, "run.sh"), "utf8"), "echo hi\n");
+
+      const assetRes = (await vscode.commands.executeCommand("agenticTeacher.downloadAsset", labAssets[0], path.join(dest, "asset"))) as DownloadResult;
+      assert.equal(fs.readFileSync(path.join(assetRes.rootDir, "starter", "index.ts"), "utf8"), "export const a = 1;\n");
+
+      const allAssetsRes = (await vscode.commands.executeCommand("agenticTeacher.downloadClassAssets", courses[0], path.join(dest, "all-assets"))) as DownloadResult;
+      assert.equal(fs.readFileSync(path.join(allAssetsRes.rootDir, "01-intro", "demos", "demo-1", "run.sh"), "utf8"), "echo hi\n");
+
+      await vscode.commands.executeCommand("agenticTeacher.signOut");
+      assert.deepEqual(await api.classes.getChildren(), []);
+    } finally {
+      server.close();
+      fs.rmSync(dest, { recursive: true, force: true });
+    }
+  });
+});

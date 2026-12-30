@@ -1,0 +1,13 @@
+{
+  "updatedAt": 1759826580000,
+  "masterAfter": 3,
+  "profiles": {
+    "clean-code": {
+      "No any types": { "holds": 3, "passesSinceHold": 0, "mastered": false },
+      "Small functions": { "holds": 1, "passesSinceHold": 3, "mastered": true }
+    },
+    "testing": {
+      "Tests assert behavior": { "holds": 1, "passesSinceHold": 1, "mastered": false }
+    }
+  }
+}

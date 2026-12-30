@@ -1,0 +1,4 @@
+{"at":1759740000000,"kind":"gate","profile":"clean-code","path":"src/app.ts","verdict":"pass","sentChars":1200}
+{"at":1759740060000,"kind":"gate","profile":"clean-code","path":"src/app.ts","verdict":"hold","rule":"No any types","note":"The edit declares a parameter as any. Give it an explicit type.","sentChars":1300,"action":"EDIT src/app.ts\n--- old\nfunction f(x) {}\n+++ new\nfunction f(x: any) {}"}
+this line is not json
+{"at":1759740120000,"kind":"review","events":8,"notes":[],"sentChars":5000}
