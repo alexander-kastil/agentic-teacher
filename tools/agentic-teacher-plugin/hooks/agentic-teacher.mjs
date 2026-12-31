@@ -255,9 +255,14 @@ async function gate($, config, gating, event, buffered) {
     const r = await $.model.complete({ model: config.model, system, prompt, maxTokens: 900, timeoutMs: 60_000 });
     sentChars += system.length + prompt.length;
     await bump($, { sentChars });
-    if (!r.isAnswered) continue;
-    const verdict = parseJson(r.text);
-    if (verdict?.verdict !== "hold") {
+    const verdict = r.isAnswered ? parseJson(r.text) : null;
+    if (verdict?.verdict !== "hold" && verdict?.verdict !== "pass") {
+      // No usable verdict: the edit goes through, but it is no pass and earns no mastery.
+      await log($, config, { kind: "gate", profile: profile.name, path, verdict: "unjudged", sentChars, precheck, action: cap(event.text, 4000) });
+      buffered.push({ kind: event.kind, profiles: [profile.name], text: event.text });
+      continue;
+    }
+    if (verdict.verdict === "pass") {
       await bump($, { passes: 1 });
       await passed($, config, profile, path);
       await log($, config, { kind: "gate", profile: profile.name, path, verdict: "pass", sentChars, precheck, action: cap(event.text, 4000) });

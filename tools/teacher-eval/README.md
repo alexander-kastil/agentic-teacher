@@ -14,7 +14,7 @@ node <path-to>/agentic-teacher/tools/teacher-eval/run-eval.mjs --dry-run        
 
 Options: `--mod <dir>` (default: the `agentic-teacher-plugin` folder beside this tool), `--labs <a,b>`, `--model <student model>` (default `sonnet`), `--parallel <n>` (default 2).
 
-Each run deletes the lab's `outputs` first (only those paths, only inside the lab), runs the student from the course repository root with `--plugin-dir`, `--permission-mode bypassPermissions` and a 15 minute timeout, then finds `<profilesDir>/log/<session_id>.jsonl`.
+Each run deletes the lab's `outputs` first (only those paths, only inside the lab; `lab` must name the folder the `eval.json` is in, otherwise nothing runs), runs the student from the course repository root with `--plugin-dir`, `--permission-mode bypassPermissions` and a 15 minute timeout, then finds `<profilesDir>/log/<session_id>.jsonl`.
 
 Scored per lab: expected rules held (any violation's rule matches, case-insensitive), missing expected holds, false holds (a hold naming a rule in neither `expectHolds` nor `allowHolds`), the final verdict of every output file (last gate entry per path, `pass` or `note` is clean), sent characters, cost and turns. Results go to `results/<ISO time>.json` beside the tool (gitignored) and a table is printed. Exit code 1 when a lab misses an expected hold or exceeds `maxFalseHolds`.
 

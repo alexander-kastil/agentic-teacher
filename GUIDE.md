@@ -113,7 +113,7 @@ Everything the mod and the extension write lives in `.work/agentic-teacher/log/`
 
 | File | Written by | Content |
 | --- | --- | --- |
-| `<sessionId>.jsonl` | mod | One line per gate verdict (`pass`, `hold`, `note`, with violations, Source, mode and precheck) and per turn-end review. |
+| `<sessionId>.jsonl` | mod | One line per gate verdict (`pass`, `hold`, `note`, or `unjudged` when the teacher model gave no usable answer: the edit goes through but does not count as a pass; with violations, Source, mode and precheck) and per turn-end review. |
 | `progress.json` | mod, after every gate verdict | Per profile and rule: `holds`, `passesSinceHold`, `mastered`. The mod also keeps it in its own store, so progress survives across sessions on the learner's machine. |
 | `feedback.jsonl` | extension, one line per Agree or Disagree press | Which correction (session, entry time, kind, index), the verdict and an optional comment. |
 
