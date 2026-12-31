@@ -123,20 +123,22 @@ The folder is gitignored (`**/.work/agentic-teacher/log/`) because it is persona
 
 ## 7. For course authors: eval suite and profile drafts
 
+Both tools run from the root of the course repository, the folder with `labs/` and `.work/agentic-teacher/`.
+
 **Eval suite** (`tools/teacher-eval`). For every lab with an `eval.json`, a headless Claude Code session does the lab, starting with the wrong practices on purpose, and follows the teacher until it has no objection. The script scores the session log: expected rules held, missed holds, false holds, the final verdict of each output file, sent characters, cost and turns.
 
 ```bash
-node tools/teacher-eval/run-eval.mjs                     # all labs with eval.json
-node tools/teacher-eval/run-eval.mjs --labs <lab> --parallel 1
-node tools/teacher-eval/run-eval.mjs --dry-run           # print the plan, change nothing
+node <path-to>/agentic-teacher/tools/teacher-eval/run-eval.mjs                     # all labs with eval.json
+node <path-to>/agentic-teacher/tools/teacher-eval/run-eval.mjs --labs <lab> --parallel 1
+node <path-to>/agentic-teacher/tools/teacher-eval/run-eval.mjs --dry-run           # print the plan, change nothing
 ```
 
-Options: `--mod <dir>` (the mod checkout, loaded with `--plugin-dir`), `--labs <a,b>`, `--model <student model>`, `--parallel <n>`. A lab's `eval.json` lists its `outputs`, the `wrong` practices to start with, `expectHolds` (exact rule headings) and `maxFalseHolds`. Results go to `results/` (gitignored); the exit code is 1 when a lab misses an expected hold or has too many false holds. See `tools/teacher-eval/README.md`.
+Options: `--mod <dir>` (the mod checkout, loaded with `--plugin-dir`), `--labs <a,b>`, `--model <student model>`, `--parallel <n>`. A lab's `eval.json` lists its `outputs`, the `wrong` practices to start with, `expectHolds` (exact rule headings) and `maxFalseHolds`. Results go to `results/` beside the tool (gitignored); the exit code is 1 when a lab misses an expected hold or has too many false holds. See `tools/teacher-eval/README.md`.
 
 **Profile drafts** (`tools/teacher-profile-draft`). Drafts a profile with 5 to 8 rules, each with a `Source:` line, from one course module (title, knowledge text, slide narration, lab markdown):
 
 ```bash
-node tools/teacher-profile-draft/draft-profile.mjs <class folder | class-metadata.json> <module id> [--out <path>]
+node <path-to>/agentic-teacher/tools/teacher-profile-draft/draft-profile.mjs <class folder | class-metadata.json> <module id> [--out <path>]
 ```
 
 The draft is written to `.work/agentic-teacher/<module-slug>.draft.md` and has no effect until you review it, narrow `applies` (the draft says `labs/**`) and rename it to `<name>.md`. Then add the lab to the eval suite and run it. See `tools/teacher-profile-draft/README.md`.

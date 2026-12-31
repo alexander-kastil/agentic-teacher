@@ -12,3 +12,5 @@ node_modules/**
 *.vsix
 azure-pipelines.yml
 media/teacher.svg
+tools/**
+.claude-plugin/**
