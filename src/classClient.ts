@@ -33,6 +33,29 @@ export interface CourseSummary {
   canEdit?: boolean;
 }
 
+/** A module bought without its class. */
+export interface BoughtModule {
+  id: string;
+  title: string;
+  courseId: string;
+  courseTitle: string;
+}
+
+export interface QuizSummary {
+  id: string;
+  title: string;
+  cardCount: number;
+  /** Only the runs of others are open, not the quiz. */
+  runsOnly?: boolean;
+}
+
+export interface InstructionSummary {
+  id: string;
+  title: string;
+  /** Shared on its own, not only through its class. */
+  shared?: boolean | null;
+}
+
 export interface DownloadLink {
   kind: string;
   name: string;
@@ -290,6 +313,22 @@ export class ClassBuilderClient {
     return this.requestJson<CourseSummary[]>("/api/courses");
   }
 
+  /** Empty on an older server, which does not know the route. */
+  async listBoughtModules(): Promise<BoughtModule[]> {
+    return this.requestJson<BoughtModule[]>("/api/modules/bought").catch((err) => {
+      if (err instanceof HttpError && err.status === 404) return [];
+      throw err;
+    });
+  }
+
+  async listQuizzes(): Promise<QuizSummary[]> {
+    return this.requestJson<QuizSummary[]>("/api/quizzes");
+  }
+
+  async listInstructions(): Promise<InstructionSummary[]> {
+    return this.requestJson<InstructionSummary[]>("/api/instructions");
+  }
+
   async getCourse(courseId: string): Promise<CourseDetail> {
     return this.requestJson<CourseDetail>(`/api/courses/${encodeURIComponent(courseId)}`);
   }
@@ -493,10 +532,14 @@ export class ClassBuilderClient {
 
   /** Adds what a mail code opens to the guest who is signed in. */
   async claimGuestInvitation(code: string): Promise<void> {
-    await this.requestJson("/api/auth/guest/claim", {
+    const res = await this.request("/api/auth/guest/claim", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ code }),
     });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
+    }
   }
 }

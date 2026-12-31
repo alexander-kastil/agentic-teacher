@@ -175,17 +175,17 @@
         {
           "command": "agenticTeacher.addInvitation",
           "when": "view == agenticTeacher.classes",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "agenticTeacher.signIn",
           "when": "view == agenticTeacher.classes && !agenticTeacher.signedIn",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "agenticTeacher.signOut",
           "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
-          "group": "navigation@2"
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [

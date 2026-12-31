@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import * as assert from "node:assert/strict";
-import { parseInvitationLink } from "../../src/invitationLink";
+import { appPage, parseInvitationLink } from "../../src/invitationLink";
 
 describe("parseInvitationLink", () => {
   it("takes the server from the address of the app", () => {
@@ -21,5 +21,13 @@ describe("parseInvitationLink", () => {
     ])
       assert.throws(() => parseInvitationLink(link), Error, link);
     assert.throws(() => parseInvitationLink("https://class-builder.app/open#K7Q4"), /group link/);
+  });
+});
+
+describe("appPage", () => {
+  it("finds the app of a known server only", () => {
+    assert.equal(appPage("https://class-builder-mcp.integrations.at", "/quizzes/q1"), "https://class-builder.app/quizzes/q1");
+    assert.equal(appPage("https://next.class-builder-mcp.integrations.at", "/instructions/i1"), "https://next.class-builder.app/instructions/i1");
+    assert.equal(appPage("http://127.0.0.1:5056", "/quizzes/q1"), undefined);
   });
 });

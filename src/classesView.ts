@@ -1,15 +1,18 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
+  BoughtModule,
   ClassBuilderClient,
   CourseDetail,
   CourseSummary,
   DemoSummary,
   DownloadLink,
   HttpError,
+  InstructionSummary,
   LabSummary,
   ModuleDetail,
   ModuleSummary,
+  QuizSummary,
 } from "./classClient";
 import {
   DownloadResult,
@@ -20,18 +23,25 @@ import {
   downloadModule,
   sanitizeSegment,
 } from "./classDownloader";
-import { parseInvitationLink } from "./invitationLink";
+import { appPage, parseInvitationLink } from "./invitationLink";
 import { SessionManager } from "./authFlow";
+
+/** What the target folder of a download is made of. */
+type CourseRef = Pick<CourseSummary, "slug">;
+type ModuleRef = Pick<ModuleSummary, "slug" | "sequence">;
 
 export type ClassTreeNode =
   | { type: "course"; course: CourseSummary }
   | { type: "module"; course: CourseSummary; module: ModuleSummary }
-  | { type: "demo"; course: CourseSummary; module: ModuleSummary; moduleDetail: ModuleDetail; demo: DemoSummary }
-  | { type: "lab"; course: CourseSummary; module: ModuleSummary; moduleDetail: ModuleDetail; lab: LabSummary }
+  | { type: "bought"; module: BoughtModule }
+  | { type: "quiz"; quiz: QuizSummary; url?: string }
+  | { type: "instruction"; instruction: InstructionSummary; url?: string }
+  | { type: "demo"; course: CourseRef; module: ModuleRef; moduleDetail: ModuleDetail; demo: DemoSummary }
+  | { type: "lab"; course: CourseRef; module: ModuleRef; moduleDetail: ModuleDetail; lab: LabSummary }
   | {
       type: "asset";
-      course: CourseSummary;
-      module: ModuleSummary;
+      course: CourseRef;
+      module: ModuleRef;
       itemKind: "demo" | "lab";
       item: DemoSummary | LabSummary;
       download: DownloadLink;
@@ -88,12 +98,36 @@ export class ClassesProvider implements vscode.TreeDataProvider<ClassTreeNode> {
     return detail;
   }
 
+  /** Everything a guest holds, in the order of My Learnings in the web app. A list that fails leaves the others standing. */
+  private async loadLearnings(client: ClassBuilderClient): Promise<ClassTreeNode[]> {
+    const lists: Record<string, Promise<ClassTreeNode[]>> = {
+      classes: this.loadCourses(client).then((courses) => courses.map((course) => ({ type: "course", course }))),
+      modules: client.listBoughtModules().then((modules) => modules.map((module) => ({ type: "bought", module }))),
+      quizzes: client.listQuizzes().then((quizzes) =>
+        quizzes.map((quiz) => ({ type: "quiz", quiz, url: appPage(client.serverUrl, quiz.runsOnly ? `/quizzes/settings/${quiz.id}/runs` : `/quizzes/${quiz.id}`) })),
+      ),
+      instructions: client.listInstructions().then((instructions) =>
+        instructions
+          .filter((instruction) => instruction.shared === true)
+          .map((instruction) => ({ type: "instruction", instruction, url: appPage(client.serverUrl, `/instructions/${instruction.id}`) })),
+      ),
+    };
+    const results = await Promise.allSettled(Object.values(lists));
+    const errors = results.map((r) => (r.status === "rejected" ? r.reason : undefined));
+    const expired = errors.find((err) => err instanceof HttpError && err.status === 401);
+    if (expired) throw expired;
+    const failed = Object.keys(lists).filter((_, i) => results[i].status === "rejected");
+    if (failed.length > 0) void vscode.window.showErrorMessage(failed.map((name) => `Could not load the ${name}.`).join(" "));
+    return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  }
+
   async getChildren(node?: ClassTreeNode): Promise<ClassTreeNode[]> {
     const client = await this.sessions.getClient();
     if (!client) return [];
 
     try {
       if (!node) {
+        if (client.currentSession.isGuest) return await this.loadLearnings(client);
         const courses = await this.loadCourses(client);
         return courses.map((course) => ({ type: "course", course }));
       }
@@ -101,19 +135,20 @@ export class ClassesProvider implements vscode.TreeDataProvider<ClassTreeNode> {
         const detail = await this.loadCourseDetail(client, node.course.id);
         return detail.modules.map((module) => ({ type: "module", course: node.course, module }));
       }
-      if (node.type === "module") {
+      if (node.type === "module" || node.type === "bought") {
         const detail = await this.loadModuleDetail(client, node.module.id);
+        const { course, module } = node.type === "module" ? node : { course: { slug: detail.courseSlug }, module: detail };
         const demos: ClassTreeNode[] = (detail.demos ?? []).map((demo) => ({
           type: "demo",
-          course: node.course,
-          module: node.module,
+          course,
+          module,
           moduleDetail: detail,
           demo,
         }));
         const labs: ClassTreeNode[] = (detail.labs ?? []).map((lab) => ({
           type: "lab",
-          course: node.course,
-          module: node.module,
+          course,
+          module,
           moduleDetail: detail,
           lab,
         }));
@@ -177,6 +212,25 @@ export class ClassesProvider implements vscode.TreeDataProvider<ClassTreeNode> {
       item.tooltip = m.title;
       item.iconPath = new vscode.ThemeIcon("folder");
       item.contextValue = "module";
+      return item;
+    }
+    if (node.type === "bought") {
+      const item = new vscode.TreeItem(node.module.title, vscode.TreeItemCollapsibleState.Collapsed);
+      item.description = node.module.courseTitle;
+      item.tooltip = node.module.title;
+      item.iconPath = new vscode.ThemeIcon("folder");
+      item.contextValue = "module";
+      return item;
+    }
+    if (node.type === "quiz" || node.type === "instruction") {
+      const isQuiz = node.type === "quiz";
+      const title = isQuiz ? node.quiz.title : node.instruction.title;
+      const item = new vscode.TreeItem(title, vscode.TreeItemCollapsibleState.None);
+      item.description = isQuiz ? `${node.quiz.runsOnly ? "quiz runs" : "quiz"} · ${node.quiz.cardCount} ${node.quiz.cardCount === 1 ? "question" : "questions"}` : "instruction";
+      item.tooltip = title;
+      item.iconPath = new vscode.ThemeIcon(isQuiz ? "checklist" : "note");
+      item.contextValue = node.type;
+      if (node.url) item.command = { command: "vscode.open", title: "Open in Browser", arguments: [vscode.Uri.parse(node.url)] };
       return item;
     }
     if (node.type === "demo") {
@@ -335,10 +389,7 @@ export function registerClassCommands(
             });
       if (!link?.trim()) return null;
       const session = await sessions.addInvitation(parseInvitationLink(link));
-      if (session) {
-        provider.refresh();
-        void vscode.window.showInformationMessage("Invitation added.");
-      }
+      if (session) provider.refresh();
       return session;
     }),
     vscode.commands.registerCommand("agenticTeacher.signOut", async () => {
@@ -378,21 +429,24 @@ export function registerClassCommands(
     vscode.commands.registerCommand("agenticTeacher.downloadModule", async (arg?: ClassTreeNode, destDirArg?: string) => {
       const client = await ensureClient(sessions);
       if (!client) return undefined;
-      let course: CourseSummary | undefined;
-      let mod: ModuleSummary | undefined;
+      let courseSlug = "";
+      let mod: Pick<ModuleSummary, "id" | "title"> | undefined;
       if (arg?.type === "module") {
-        course = arg.course;
+        courseSlug = arg.course.slug;
+        mod = arg.module;
+      } else if (arg?.type === "bought") {
         mod = arg.module;
       } else {
-        course = await pickCourse(provider, client);
+        const course = await pickCourse(provider, client);
         if (!course) return undefined;
+        courseSlug = course.slug;
         mod = await pickModule(provider, client, course);
       }
-      if (!course || !mod) return undefined;
+      if (!mod) return undefined;
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
       const result = await runDownload(`Download Module: ${mod.title}`, (report) =>
-        downloadModule(client, course!.slug, mod!.id, destDir, report),
+        downloadModule(client, courseSlug, mod!.id, destDir, report),
       );
       if (result && !destDirArg) await announceDownload(mod.title, result);
       return result;

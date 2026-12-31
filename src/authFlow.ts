@@ -165,7 +165,7 @@ export class SessionManager {
     const client = new ClassBuilderClient({ session: { serverUrl, authMode: "none" } });
     try {
       const existing = await this.getSession();
-      if (existing?.isGuest && existing.serverUrl === serverUrl && (await this.claimInvitation(code))) return existing;
+      if (existing?.isGuest && existing.serverUrl === serverUrl && (await this.claimInvitation(code))) return this.invitationAdded(existing);
 
       const invitation = await client.guestInvitation(code).catch((err) => {
         if (err instanceof HttpError && err.status === 404) return null;
@@ -188,13 +188,20 @@ export class SessionManager {
         );
         if (!answer) return null;
       }
-      return await this.keepGuest(
-        invitation.channel === "mail" ? await this.signInGuestInvitation(serverUrl, code) : await this.signInGuestCode(serverUrl, code),
+      return this.invitationAdded(
+        await this.keepGuest(
+          invitation.channel === "mail" ? await this.signInGuestInvitation(serverUrl, code) : await this.signInGuestCode(serverUrl, code),
+        ),
       );
     } catch (err) {
       void vscode.window.showErrorMessage(`Could not add the invitation: ${invitationProblem(err)}`);
       return null;
     }
+  }
+
+  private invitationAdded(session: StoredSession | null): StoredSession | null {
+    if (session) void vscode.window.showInformationMessage("Invitation added.");
+    return session;
   }
 
   /** False when the code is none that joins the signed-in guest, such as one made for another address. */
