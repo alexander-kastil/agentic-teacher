@@ -245,6 +245,7 @@ describe("Class Teacher extension", () => {
       { name: "01-intro/labs/lab-1/README.md", data: "# Exported Lab\n" },
     ]);
     const assetsZip = buildZip([{ name: "01-intro/demos/demo-1/run.sh", data: "echo hi\n" }]);
+    let starterMissing = false;
 
     const server = http.createServer((req, res) => {
       if (req.url === "/api/auth/me") {
@@ -315,7 +316,7 @@ describe("Class Teacher extension", () => {
         res.writeHead(200, { "Content-Type": "application/zip" }).end(exportZip);
         return;
       }
-      if (req.url === "/media/k/sig/classes/demo-class/class-builder/downloads/starter.zip") {
+      if (req.url === "/media/k/sig/classes/demo-class/class-builder/downloads/starter.zip" && !starterMissing) {
         res.writeHead(200, { "Content-Type": "application/zip" }).end(starterZip);
         return;
       }
@@ -333,6 +334,17 @@ describe("Class Teacher extension", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const dest = fs.mkdtempSync(path.join(os.tmpdir(), "agentic-teacher-ext-dl-"));
+    const { showWarningMessage, showInformationMessage } = vscode.window;
+    const dialogs = { showWarningMessage, showInformationMessage };
+    const questions: string[] = [];
+    let answer: string | undefined;
+    Object.assign(vscode.window, {
+      showWarningMessage: async (message: string) => {
+        questions.push(message);
+        return answer;
+      },
+      showInformationMessage: async () => undefined,
+    });
     try {
       await vscode.commands.executeCommand("agenticTeacher.signIn", base);
       const courses = await api.classes.getChildren();
@@ -370,9 +382,59 @@ describe("Class Teacher extension", () => {
       const allAssetsRes = (await vscode.commands.executeCommand("agenticTeacher.downloadClassAssets", courses[0], path.join(dest, "all-assets"))) as DownloadResult;
       assert.equal(fs.readFileSync(path.join(allAssetsRes.rootDir, "01-intro", "demos", "demo-1", "run.sh"), "utf8"), "echo hi\n");
 
+      // A second download never replaces the learner's own work without asking.
+      const starter = path.join("demo-class", "01-intro", "labs", "lab-1", "starter", "index.ts");
+      const guide = path.join("demo-class", "01-intro", "labs", "lab-1", "README.md");
+      const readRoot = (rel: string) => fs.readFileSync(path.join(root(), rel), "utf8");
+      const ways: Array<[string, unknown, string, string]> = [
+        ["downloadClass", courses[0], guide, "# Exported Lab\n"],
+        ["downloadClassAssets", courses[0], path.join("demo-class", "01-intro", "demos", "demo-1", "run.sh"), "echo hi\n"],
+        ["downloadModule", modules[0], starter, "export const a = 1;\n"],
+        ["downloadDemo", items[0], path.join("demo-class", "01-intro", "demos", "demo-1", "run.sh"), "echo hi\n"],
+        ["downloadLab", items[1], starter, "export const a = 1;\n"],
+        ["downloadAsset", labAssets[0], starter, "export const a = 1;\n"],
+      ];
+      for (const [command, node, rel, original] of ways) {
+        fs.rmSync(path.join(root(), "demo-class"), { recursive: true, force: true });
+        const run = () => vscode.commands.executeCommand<DownloadResult | undefined>(`agenticTeacher.${command}`, node);
+        questions.length = 0;
+        await run();
+        assert.equal(readRoot(rel), original, command);
+        await run();
+        assert.deepEqual(questions, [], `${command}: nothing to ask about untouched files`);
+
+        fs.writeFileSync(path.join(root(), rel), "my work\n");
+        answer = undefined;
+        assert.equal(await run(), undefined, `${command}: cancel`);
+        assert.equal(readRoot(rel), "my work\n", `${command}: cancel`);
+        answer = "Keep My Files";
+        const kept = await run();
+        assert.equal(kept?.kept, 1, `${command}: keep`);
+        assert.equal(readRoot(rel), "my work\n", `${command}: keep`);
+        answer = "Replace";
+        await run();
+        assert.equal(readRoot(rel), original, `${command}: replace`);
+        assert.deepEqual(questions, Array(3).fill(`1 file in ${path.basename(root())} differs from the download.`), command);
+      }
+
+      // Without a question (a caller names the folder) the learner's file stays.
+      fs.writeFileSync(path.join(labRes.rootDir, "starter", "index.ts"), "my work\n");
+      await vscode.commands.executeCommand("agenticTeacher.downloadLab", items[1], path.join(dest, "lab"));
+      assert.equal(fs.readFileSync(path.join(labRes.rootDir, "starter", "index.ts"), "utf8"), "my work\n");
+
+      // A failed download leaves no half lab and no staging folder behind.
+      starterMissing = true;
+      const staged = () => fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("class-teacher-"));
+      const before = staged();
+      assert.equal(await vscode.commands.executeCommand("agenticTeacher.downloadLab", items[1], path.join(dest, "failed")), undefined);
+      assert.equal(fs.existsSync(path.join(dest, "failed")), false);
+      assert.deepEqual(staged(), before);
+
       await vscode.commands.executeCommand("agenticTeacher.signOut");
       assert.deepEqual(await api.classes.getChildren(), []);
     } finally {
+      Object.assign(vscode.window, dialogs);
+      fs.rmSync(path.join(root(), "demo-class"), { recursive: true, force: true });
       server.close();
       fs.rmSync(dest, { recursive: true, force: true });
     }

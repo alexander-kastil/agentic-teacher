@@ -1,3 +1,5 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -25,6 +27,7 @@ import {
 } from "./classDownloader";
 import { appPage, parseInvitationLink } from "./invitationLink";
 import { SessionManager } from "./authFlow";
+import { findChanged, placeFiles } from "./placeFiles";
 
 /** What the target folder of a download is made of. */
 type CourseRef = Pick<CourseSummary, "slug">;
@@ -319,13 +322,33 @@ async function pickModule(provider: ClassesProvider, client: ClassBuilderClient,
   return picked?.module;
 }
 
+function fileCount(count: number): string {
+  return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+/** Asks once what happens to files that differ from the download. Undefined means cancel. */
+async function askAboutChanged(changed: string[], destDir: string): Promise<"keep" | "replace" | undefined> {
+  const keep = "Keep My Files";
+  const replace = "Replace";
+  const shown = changed.slice(0, 5);
+  const more = changed.length - shown.length;
+  const answer = await vscode.window.showWarningMessage(
+    `${fileCount(changed.length)} in ${path.basename(destDir)} ${changed.length === 1 ? "differs" : "differ"} from the download.`,
+    { modal: true, detail: [...shown, ...(more > 0 ? [`and ${more} more`] : [])].join("\n") },
+    keep,
+    replace,
+  );
+  if (!answer) return undefined;
+  return answer === replace ? "replace" : "keep";
+}
+
 async function announceDownload(label: string, result: DownloadResult, openGuide = false): Promise<void> {
   if (openGuide && result.guideFile) {
     await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(result.guideFile));
   }
-  const count = result.files.length;
+  const kept = result.kept ? ` Kept ${fileCount(result.kept)} of yours.` : "";
   const action = await vscode.window.showInformationMessage(
-    `Downloaded ${label} (${count} ${count === 1 ? "file" : "files"}) to ${result.rootDir}.`,
+    `Downloaded ${label} (${fileCount(result.files.length)}) to ${result.rootDir}.${kept}`,
     "Reveal Folder",
   );
   if (action === "Reveal Folder") {
@@ -338,15 +361,34 @@ export function registerClassCommands(
   sessions: SessionManager,
   provider: ClassesProvider,
 ): void {
-  const runDownload = async <T extends DownloadResult>(
+  /** Downloads into a staging folder first, so a failed download or an unanswered question leaves destDir as it was. */
+  const runDownload = async (
     title: string,
-    work: (report: (message: string) => void) => Promise<T>,
-  ): Promise<T | undefined> => {
+    destDir: string,
+    ask: boolean,
+    work: (stageDir: string, report: (message: string) => void) => Promise<DownloadResult>,
+  ): Promise<DownloadResult | undefined> => {
+    const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "class-teacher-"));
     try {
-      return await vscode.window.withProgress(
+      const result = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title, cancellable: false },
-        (progress) => work((message) => progress.report({ message })),
+        (progress) => work(stageDir, (message) => progress.report({ message })),
       );
+      const changed = findChanged(stageDir, destDir);
+      const answer = changed.length > 0 && ask ? await askAboutChanged(changed, destDir) : "keep";
+      if (!answer) return undefined;
+      const kept = answer === "keep" ? changed.map((rel) => path.join(destDir, rel)) : [];
+      placeFiles(stageDir, destDir, answer === "replace" ? changed : []);
+
+      const inDest = (staged: string) => path.join(destDir, path.relative(stageDir, staged));
+      const rootDir = inDest(result.rootDir);
+      return {
+        ...result,
+        rootDir,
+        guideFile: result.guideFile && inDest(result.guideFile),
+        files: result.files.filter((rel) => !kept.includes(path.join(rootDir, rel))),
+        kept: kept.length,
+      };
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
         await sessions.signOut();
@@ -356,6 +398,8 @@ export function registerClassCommands(
       const msg = err instanceof Error ? err.message : String(err);
       void vscode.window.showErrorMessage(`${title} failed: ${msg}`);
       return undefined;
+    } finally {
+      await fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => undefined);
     }
   };
 
@@ -407,8 +451,8 @@ export function registerClassCommands(
       if (!course) return undefined;
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
-      const result = await runDownload(`Download Class: ${course.title}`, (report) =>
-        downloadClass(client, course.id, course.slug, destDir, report),
+      const result = await runDownload(`Download Class: ${course.title}`, destDir, !destDirArg, (stageDir, report) =>
+        downloadClass(client, course.id, course.slug, stageDir, report),
       );
       if (result && !destDirArg) await announceDownload(course.title, result);
       return result;
@@ -420,8 +464,8 @@ export function registerClassCommands(
       if (!course) return undefined;
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
-      const result = await runDownload(`Download Demo & Lab Assets: ${course.title}`, (report) =>
-        downloadClassAssets(client, course.id, course.slug, destDir, report),
+      const result = await runDownload(`Download Demo & Lab Assets: ${course.title}`, destDir, !destDirArg, (stageDir, report) =>
+        downloadClassAssets(client, course.id, course.slug, stageDir, report),
       );
       if (result && !destDirArg) await announceDownload(`${course.title} assets`, result);
       return result;
@@ -445,8 +489,8 @@ export function registerClassCommands(
       if (!mod) return undefined;
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
-      const result = await runDownload(`Download Module: ${mod.title}`, (report) =>
-        downloadModule(client, courseSlug, mod!.id, destDir, report),
+      const result = await runDownload(`Download Module: ${mod.title}`, destDir, !destDirArg, (stageDir, report) =>
+        downloadModule(client, courseSlug, mod!.id, stageDir, report),
       );
       if (result && !destDirArg) await announceDownload(mod.title, result);
       return result;
@@ -482,8 +526,8 @@ export function registerClassCommands(
       }
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
-      const result = await runDownload(`Download Demo: ${demo.title}`, (report) =>
-        downloadDemoOrLab(client, "demo", courseSlug, moduleSlug, demo, destDir, { includeAssets: true, onProgress: report }),
+      const result = await runDownload(`Download Demo: ${demo.title}`, destDir, !destDirArg, (stageDir, report) =>
+        downloadDemoOrLab(client, "demo", courseSlug, moduleSlug, demo, stageDir, { includeAssets: true, onProgress: report }),
       );
       if (result && !destDirArg) await announceDownload(demo.title, result, true);
       return result;
@@ -519,8 +563,8 @@ export function registerClassCommands(
       }
       const destDir = await resolveDestDir(typeof destDirArg === "string" ? destDirArg : undefined);
       if (!destDir) return undefined;
-      const result = await runDownload(`Download Lab: ${lab.title}`, (report) =>
-        downloadDemoOrLab(client, "lab", courseSlug, moduleSlug, lab, destDir, { includeAssets: true, onProgress: report }),
+      const result = await runDownload(`Download Lab: ${lab.title}`, destDir, !destDirArg, (stageDir, report) =>
+        downloadDemoOrLab(client, "lab", courseSlug, moduleSlug, lab, stageDir, { includeAssets: true, onProgress: report }),
       );
       if (result && !destDirArg) await announceDownload(lab.title, result, true);
       return result;
@@ -536,15 +580,14 @@ export function registerClassCommands(
       if (!baseDir) return undefined;
       const modSlug = sanitizeSegment(arg.module.slug || `module-${String(arg.module.sequence).padStart(2, "0")}`, `module-${arg.module.sequence}`);
       const itemSlug = sanitizeSegment(arg.item.slug || `${arg.itemKind}-${arg.item.sequence}`, `${arg.itemKind}-${arg.item.sequence}`);
-      const targetDir = path.join(
-        baseDir,
+      const itemPath = path.join(
         sanitizeSegment(arg.course.slug, "class"),
         modSlug,
         arg.itemKind === "lab" ? "labs" : "demos",
         itemSlug,
       );
-      const result = await runDownload(`Download Asset: ${arg.download.name}`, (report) =>
-        downloadAsset(client, arg.download, targetDir, report),
+      const result = await runDownload(`Download Asset: ${arg.download.name}`, baseDir, !destDirArg, (stageDir, report) =>
+        downloadAsset(client, arg.download, path.join(stageDir, itemPath), report),
       );
       if (result && !destDirArg) await announceDownload(arg.download.name, result);
       return result;
