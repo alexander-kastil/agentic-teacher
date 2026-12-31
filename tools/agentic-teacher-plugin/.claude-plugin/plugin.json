@@ -1,0 +1,49 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "agentic-teacher-plugin",
+  "version": "0.2.0",
+  "description": "A teacher agent watches prompts and tool calls, judges them against the repo's teacher profiles and corrects the session: it holds edits that break a rule and feeds notes back",
+  "author": {
+    "name": "Alexander Kastil",
+    "email": "alexander.kastil@integrations.at"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "model": {
+      "type": "string",
+      "title": "Teacher model",
+      "description": "Model alias or id the teacher judges with.",
+      "default": "sonnet"
+    },
+    "precheckModel": {
+      "type": "string",
+      "title": "Precheck model",
+      "description": "Cheap model that screens a gated action first; a clean answer passes it without the teacher model. Empty disables the precheck.",
+      "default": "haiku"
+    },
+    "profilesDir": {
+      "type": "string",
+      "title": "Profiles folder",
+      "description": "Folder under the project root holding one teacher profile per .md file.",
+      "default": ".work/agentic-teacher"
+    },
+    "maxHolds": {
+      "type": "number",
+      "title": "Holds per file",
+      "description": "How often the teacher may hold edits to one file before it lets the edit through with a note.",
+      "default": 3
+    },
+    "masterAfter": {
+      "type": "number",
+      "title": "Passes to master a rule",
+      "description": "Passes in a row after a hold before a rule counts as mastered; its violations then become notes instead of holds.",
+      "default": 3
+    },
+    "mode": {
+      "type": "string",
+      "title": "Teaching mode",
+      "description": "Empty uses each profile's mode; socratic forces socratic mode for all profiles.",
+      "default": ""
+    }
+  }
+}

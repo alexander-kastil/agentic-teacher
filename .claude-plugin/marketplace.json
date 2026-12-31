@@ -1,0 +1,15 @@
+{
+  "name": "agentic-teacher",
+  "owner": {
+    "name": "integrations-at",
+    "email": "alexander.kastil@integrations.at"
+  },
+  "description": "The agentic-teacher mod for Claude Code",
+  "plugins": [
+    {
+      "name": "agentic-teacher-plugin",
+      "source": "./tools/agentic-teacher-plugin",
+      "description": "A teacher agent judges prompts and tool calls against the repo's teacher profiles, holds edits that break a rule and feeds corrections back"
+    }
+  ]
+}
