@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 import { SessionManager } from "./authFlow";
-import { ClassesProvider, registerClassCommands } from "./classesView";
+import type { StoredSession } from "./classClient";
+import { ClassTreeNode, ClassesProvider, registerClassCommands } from "./classesView";
 import {
   Correction,
   FeedbackLine,
@@ -225,6 +226,7 @@ export interface TeacherApi {
   profiles: ProfilesProvider;
   progress: ProgressProvider;
   classes: ClassesProvider;
+  classesView: vscode.TreeView<ClassTreeNode>;
   sessions: SessionManager;
   statusBar: vscode.StatusBarItem;
   refresh(): void;
@@ -236,7 +238,15 @@ export function activate(context: vscode.ExtensionContext): TeacherApi {
   const progress = new ProgressProvider();
   const sessions = new SessionManager(context);
   const classes = new ClassesProvider(sessions);
-  void sessions.getSession().then((s) => vscode.commands.executeCommand("setContext", "agenticTeacher.signedIn", s !== null));
+  const classesView = vscode.window.createTreeView("agenticTeacher.classes", { treeDataProvider: classes });
+  const showTitle = (s: StoredSession | null) => {
+    classesView.title = s?.isGuest ? "My Learnings" : "Classes";
+  };
+  sessions.onDidChange(showTitle);
+  void sessions.getSession().then((s) => {
+    showTitle(s);
+    return vscode.commands.executeCommand("setContext", "agenticTeacher.signedIn", s !== null);
+  });
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   statusBar.command = "agenticTeacher.corrections.focus";
   statusBar.tooltip = "Show the Class Teacher corrections";
@@ -315,7 +325,7 @@ pre{background:var(--vscode-textCodeBlock-background);padding:10px;overflow:auto
     vscode.window.registerTreeDataProvider("agenticTeacher.corrections", corrections),
     vscode.window.registerTreeDataProvider("agenticTeacher.profiles", profiles),
     vscode.window.registerTreeDataProvider("agenticTeacher.progress", progress),
-    vscode.window.registerTreeDataProvider("agenticTeacher.classes", classes),
+    classesView,
     vscode.commands.registerCommand("agenticTeacher.agree", (arg: unknown) => record(arg, "agree")),
     vscode.commands.registerCommand("agenticTeacher.disagree", async (arg: unknown, preset?: unknown) => {
       if (!asCorrection(arg)) return record(arg, "disagree");
@@ -353,7 +363,7 @@ pre{background:var(--vscode-textCodeBlock-background);padding:10px;overflow:auto
   }
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refresh));
 
-  return { corrections, profiles, progress, classes, sessions, statusBar, refresh };
+  return { corrections, profiles, progress, classes, classesView, sessions, statusBar, refresh };
 }
 
 export function deactivate(): void {}

@@ -33,6 +33,29 @@ export interface CourseSummary {
   canEdit?: boolean;
 }
 
+/** A module bought without its class. */
+export interface BoughtModule {
+  id: string;
+  title: string;
+  courseId: string;
+  courseTitle: string;
+}
+
+export interface QuizSummary {
+  id: string;
+  title: string;
+  cardCount: number;
+  /** Only the runs of others are open, not the quiz. */
+  runsOnly?: boolean;
+}
+
+export interface InstructionSummary {
+  id: string;
+  title: string;
+  /** Shared on its own, not only through its class. */
+  shared?: boolean | null;
+}
+
 export interface DownloadLink {
   kind: string;
   name: string;
@@ -288,6 +311,22 @@ export class ClassBuilderClient {
 
   async listCourses(): Promise<CourseSummary[]> {
     return this.requestJson<CourseSummary[]>("/api/courses");
+  }
+
+  /** Empty on an older server, which does not know the route. */
+  async listBoughtModules(): Promise<BoughtModule[]> {
+    return this.requestJson<BoughtModule[]>("/api/modules/bought").catch((err) => {
+      if (err instanceof HttpError && err.status === 404) return [];
+      throw err;
+    });
+  }
+
+  async listQuizzes(): Promise<QuizSummary[]> {
+    return this.requestJson<QuizSummary[]>("/api/quizzes");
+  }
+
+  async listInstructions(): Promise<InstructionSummary[]> {
+    return this.requestJson<InstructionSummary[]>("/api/instructions");
   }
 
   async getCourse(courseId: string): Promise<CourseDetail> {

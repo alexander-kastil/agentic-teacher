@@ -7,6 +7,12 @@ export const APP_SERVERS: Record<string, string> = {
   "http://localhost:4200": "http://localhost:5056",
 };
 
+/** A page of the web app in front of a server; undefined for a server that has none here. */
+export function appPage(serverUrl: string, page: string): string | undefined {
+  const app = Object.keys(APP_SERVERS).find((origin) => APP_SERVERS[origin] === serverUrl);
+  return app && `${app}${page}`;
+}
+
 export interface InvitationLink {
   serverUrl: string;
   code: string;
