@@ -392,6 +392,7 @@ describe("Class Teacher extension", () => {
     const inputs: Array<string | undefined> = [];
     const warnings: string[] = [];
     const errors: string[] = [];
+    const infos: string[] = [];
     let answer: string | undefined;
     const { fetch } = globalThis;
     const { showInputBox, showWarningMessage, showInformationMessage, showErrorMessage } = vscode.window;
@@ -403,7 +404,7 @@ describe("Class Teacher extension", () => {
         return answer;
       },
       showErrorMessage: async (message: string) => void errors.push(message),
-      showInformationMessage: async () => undefined,
+      showInformationMessage: async (message: string) => void infos.push(message),
     });
     globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
@@ -419,7 +420,7 @@ describe("Class Teacher extension", () => {
         if (!live) return json(404);
         if (channels[body.code!] === "link") return json(409);
         used.add(body.code!);
-        return json(200, guest);
+        return route === "/api/guest/redeem" ? json(200, guest) : new Response(null, { status: 204 });
       }
       if (route === "/api/guest/start") return body.target === "nobody" ? json(400, { reason: "target" }) : json(200, { challengeId: "ch1", channel: "mail", target: body.target });
       if (route === "/api/guest/verify") return body.code === "123456" ? json(200, guest) : json(401);
@@ -428,7 +429,7 @@ describe("Class Teacher extension", () => {
 
     const config = () => vscode.workspace.getConfiguration("agenticTeacher");
     const add = async (code: string) => {
-      calls.length = warnings.length = errors.length = 0;
+      calls.length = warnings.length = errors.length = infos.length = 0;
       return vscode.commands.executeCommand<{ serverUrl: string; authMode: string; isGuest: boolean } | null>("agenticTeacher.addInvitation", link(code));
     };
     const signOut = () => vscode.commands.executeCommand("agenticTeacher.signOut");
@@ -447,6 +448,7 @@ describe("Class Teacher extension", () => {
       // Another mailed code joins the signed-in guest, a shared link asks for the address.
       assert.ok(await add("MAIL2"));
       assert.deepEqual(calls, ["auth/guest/claim MAIL2"]);
+      assert.deepEqual(infos, ["Invitation added."]);
       inputs.push("me@example.com", "123456");
       assert.ok(await add("LINK"));
       assert.deepEqual(calls, ["auth/guest/claim LINK", "guest/invitation LINK", "guest/start me@example.com LINK", "guest/verify 123456"]);
@@ -458,6 +460,7 @@ describe("Class Teacher extension", () => {
       inputs.push("me@example.com", "123456");
       assert.ok(await add("MAIL"));
       assert.deepEqual(calls, ["guest/invitation MAIL", "guest/start me@example.com", "guest/verify 123456"]);
+      assert.deepEqual(infos, []);
 
       await signOut();
       inputs.push("nobody");

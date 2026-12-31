@@ -493,10 +493,14 @@ export class ClassBuilderClient {
 
   /** Adds what a mail code opens to the guest who is signed in. */
   async claimGuestInvitation(code: string): Promise<void> {
-    await this.requestJson("/api/auth/guest/claim", {
+    const res = await this.request("/api/auth/guest/claim", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ code }),
     });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
+    }
   }
 }

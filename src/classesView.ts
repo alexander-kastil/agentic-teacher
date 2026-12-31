@@ -335,10 +335,7 @@ export function registerClassCommands(
             });
       if (!link?.trim()) return null;
       const session = await sessions.addInvitation(parseInvitationLink(link));
-      if (session) {
-        provider.refresh();
-        void vscode.window.showInformationMessage("Invitation added.");
-      }
+      if (session) provider.refresh();
       return session;
     }),
     vscode.commands.registerCommand("agenticTeacher.signOut", async () => {
