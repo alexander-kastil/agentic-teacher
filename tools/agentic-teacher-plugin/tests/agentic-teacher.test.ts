@@ -393,6 +393,17 @@ describe("agentic-teacher", () => {
     expect(stored.profiles.angular.Signals).toMatchObject({ holds: 1, passesSinceHold: 1, mastered: false });
   });
 
+  test("a reply without a usable verdict lets the edit through but is no pass", async ($, on) => {
+    const h = harness(on, { [`${DIR}/angular.md`]: GATED }, [HOLD, "Looks fine to me.", '{"verdict":"maybe"}', null]);
+    await start($);
+    await prompt($, "add a counter");
+    expect((await edit($, `${ROOT}/src/app/header.ts`)).deny).toBeDefined();
+    for (let i = 0; i < 3; i++) expect((await edit($, `${ROOT}/src/app/header.ts`)).deny).toBeUndefined();
+    expect(h.seen.tools).toBe(3);
+    expect(log(h).map((x) => x.verdict)).toEqual(["hold", "unjudged", "unjudged", "unjudged"]);
+    expect(JSON.parse(h.fs.get(`${DIR}/log/progress.json`)!).profiles.angular.Signals).toMatchObject({ holds: 1, passesSinceHold: 0, mastered: false });
+  });
+
   test("after masterAfter passes a violation of the rule becomes a note, not a hold", async ($, on) => {
     const pass = '{"verdict":"pass"}';
     const h = harness(on, { [`${DIR}/angular.md`]: GATED }, [HOLD, pass, pass, pass, HOLD]);
