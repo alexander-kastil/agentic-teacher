@@ -64,13 +64,28 @@ function loadSpec(lab) {
   return spec;
 }
 
-// Resolve an output path and refuse anything that is not strictly inside the lab folder.
-function outputTargets(spec) {
-  const labAbs = path.resolve(repoRoot, spec.lab);
+function isInside(parent, child, allowSame) {
+  const rel = path.relative(parent, child);
+  if (!rel) return allowSame;
+  return !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+// The real path of the closest existing folder above abs, so a linked folder cannot lead out of the lab.
+function realParent(abs) {
+  let dir = path.dirname(abs);
+  while (!fs.existsSync(dir)) dir = path.dirname(dir);
+  return fs.realpathSync(dir);
+}
+
+// Resolve the output paths. They get deleted, so refuse a spec that names another folder than
+// the one its eval.json is in, and every output that is not strictly inside that folder.
+function outputTargets(lab, spec) {
+  const labAbs = path.join(repoRoot, 'labs', lab);
+  if (path.relative(labAbs, path.resolve(repoRoot, spec.lab))) throw new Error(`labs/${lab}/eval.json: "lab" must be labs/${lab}, not ${spec.lab}`);
+  const labReal = fs.realpathSync(labAbs);
   return spec.outputs.map((o) => {
     const abs = path.resolve(labAbs, o);
-    const rel = path.relative(labAbs, abs);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`output ${o} is not inside ${spec.lab}`);
+    if (!isInside(labAbs, abs, false) || !isInside(labReal, realParent(abs), true)) throw new Error(`output ${o} is not inside ${spec.lab}`);
     return abs;
   });
 }
@@ -197,7 +212,7 @@ function score(spec, entries, targets) {
 
 async function runLab(lab, opts, logDir) {
   const spec = loadSpec(lab);
-  const targets = outputTargets(spec);
+  const targets = outputTargets(lab, spec);
   const prompt = studentPrompt(spec);
   if (opts.dryRun) {
     console.log(`\n[dry-run] ${spec.lab}`);
@@ -279,6 +294,8 @@ async function main() {
   const logDir = path.join(repoRoot, profilesDir(opts.mod), 'log');
   const labs = discoverLabs(opts.labs);
   if (!labs.length) throw new Error('no lab has an eval.json');
+  // Check every spec before the first lab deletes anything.
+  for (const lab of labs) outputTargets(lab, loadSpec(lab));
   console.log(`teacher-eval: ${labs.length} lab(s), student ${opts.model}, parallel ${opts.parallel}, mod ${opts.mod}`);
   // Every eval run starts as a fresh learner: mastered rules from earlier sessions would turn holds into passes.
   const progressFile = path.join(logDir, 'progress.json');
