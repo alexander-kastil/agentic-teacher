@@ -140,6 +140,14 @@ export class HttpError extends Error {
     super(message);
     this.name = "HttpError";
   }
+
+  get json(): unknown {
+    try {
+      return JSON.parse(this.body ?? "");
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 export function normalizeServerUrl(raw: string): string {
@@ -472,5 +480,23 @@ export class ClassBuilderClient {
     }
     const data = (await res.json()) as { session: { token: string; expiresAt: string } };
     return data.session;
+  }
+
+  /** What an unused invitation code opens: a "mail" code signs in on its own, a "link" code needs an email or phone. */
+  async guestInvitation(code: string): Promise<{ channel: "mail" | "link"; itemKind: string; itemTitle: string }> {
+    return this.requestJson("/api/guest/invitation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  }
+
+  /** Adds what a mail code opens to the guest who is signed in. */
+  async claimGuestInvitation(code: string): Promise<void> {
+    await this.requestJson("/api/auth/guest/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
   }
 }

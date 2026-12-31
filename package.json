@@ -76,7 +76,7 @@
         "agenticTeacher.serverUrl": {
           "type": "string",
           "default": "https://class-builder-mcp.integrations.at",
-          "description": "Base URL of the Class Builder server."
+          "description": "Base URL of the Class Builder server. Signing in or adding an invitation link sets it."
         }
       }
     },
@@ -86,6 +86,12 @@
         "title": "Sign In",
         "category": "Class Teacher",
         "icon": "$(account)"
+      },
+      {
+        "command": "agenticTeacher.addInvitation",
+        "title": "Add Invitation Link",
+        "category": "Class Teacher",
+        "icon": "$(link)"
       },
       {
         "command": "agenticTeacher.signOut",
@@ -164,6 +170,11 @@
         {
           "command": "agenticTeacher.refreshClasses",
           "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agenticTeacher.addInvitation",
+          "when": "view == agenticTeacher.classes",
           "group": "navigation@1"
         },
         {
@@ -247,7 +258,7 @@
     "viewsWelcome": [
       {
         "view": "agenticTeacher.classes",
-        "contents": "Sign in to browse and download classes, demos, labs and assets.\n[Sign In](command:agenticTeacher.signIn)",
+        "contents": "Sign in to browse and download classes, demos, labs and assets.\n[Sign In](command:agenticTeacher.signIn)\n[Add Invitation Link](command:agenticTeacher.addInvitation)",
         "when": "!agenticTeacher.signedIn"
       },
       {
