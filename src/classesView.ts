@@ -20,6 +20,7 @@ import {
   downloadModule,
   sanitizeSegment,
 } from "./classDownloader";
+import { parseInvitationLink } from "./invitationLink";
 import { SessionManager } from "./authFlow";
 
 export type ClassTreeNode =
@@ -310,6 +311,33 @@ export function registerClassCommands(
       if (session) {
         provider.refresh();
         void vscode.window.showInformationMessage(`Signed in${session.userName ? ` as ${session.userName}` : ""}.`);
+      }
+      return session;
+    }),
+    vscode.commands.registerCommand("agenticTeacher.addInvitation", async (linkArg?: string) => {
+      const problem = (value: string) => {
+        try {
+          parseInvitationLink(value);
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : String(err);
+        }
+      };
+      const link =
+        typeof linkArg === "string"
+          ? linkArg
+          : await vscode.window.showInputBox({
+              title: "Add Invitation Link",
+              prompt: "Paste the link from your invitation",
+              placeHolder: "https://class-builder.app/einladung#...",
+              ignoreFocusOut: true,
+              validateInput: (value) => (value.trim() ? problem(value) : null),
+            });
+      if (!link?.trim()) return null;
+      const session = await sessions.addInvitation(parseInvitationLink(link));
+      if (session) {
+        provider.refresh();
+        void vscode.window.showInformationMessage("Invitation added.");
       }
       return session;
     }),

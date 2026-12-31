@@ -13,7 +13,7 @@ code --install-extension integrations-at.agentic-teacher
 ```
 
 2. Click the **Class Teacher** icon in the activity bar.
-3. In the **Classes** view, click **Sign In**, confirm your Class Builder server URL (defaults to `https://class-builder-mcp.integrations.at`), and authenticate with your account: browser OAuth (PKCE), guest email or phone code, a guest invitation code, or a local account with email MFA. Local dev servers without auth connect directly.
+3. In the **Classes** view, click **Sign In**, confirm your Class Builder server URL (defaults to `https://class-builder-mcp.integrations.at`), and authenticate with your account: browser OAuth (PKCE), guest email or phone code, a guest invitation code, or a local account with email MFA. Local dev servers without auth connect directly. Invited to a class? Click **Add Invitation Link** and paste the link; it brings the server URL with it.
 4. Expand any class to browse its modules, demos, labs, and assets, then click the download icon to extract them ready to edit in your workspace.
 
 > Requires VS Code 1.100 or newer. Read the [setup guide](GUIDE.md) to install the `agentic-teacher` Claude Code mod and author teacher profiles.
@@ -48,6 +48,7 @@ The status bar shows `Teacher: <holds> held · <notes> notes` for the open works
 | Command | Action |
 | --- | --- |
 | **Class Teacher: Sign In** | Connect to a Class Builder server and store the session in SecretStorage |
+| **Class Teacher: Add Invitation Link** | Paste the link from an invitation to sign in with it, or to add it to your guest account |
 | **Class Teacher: Sign Out** | Clear the stored session |
 | **Class Teacher: Refresh Classes** | Reload classes, modules, demos, labs, and assets |
 | **Class Teacher: Download Class** | Download and extract a full class with unpacked demo and lab assets |
@@ -62,7 +63,7 @@ The status bar shows `Teacher: <holds> held · <notes> notes` for the open works
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `agenticTeacher.serverUrl` | `https://class-builder-mcp.integrations.at` | Base URL of the Class Builder server |
+| `agenticTeacher.serverUrl` | `https://class-builder-mcp.integrations.at` | Base URL of the Class Builder server. Signing in or adding an invitation link sets it |
 
 ## Local mod files
 

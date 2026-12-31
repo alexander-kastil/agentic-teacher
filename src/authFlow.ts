@@ -3,6 +3,7 @@ import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import * as vscode from "vscode";
 import { ClassBuilderClient, HttpError, StoredSession, normalizeServerUrl } from "./classClient";
+import { InvitationLink } from "./invitationLink";
 
 const SESSION_SECRET_KEY = "agenticTeacher.session";
 export const DEFAULT_SERVER_URL = "https://class-builder-mcp.integrations.at";
@@ -86,7 +87,7 @@ export class SessionManager {
     if (!enteredUrl) return null;
 
     const serverUrl = normalizeServerUrl(enteredUrl);
-    await vscode.workspace.getConfiguration("agenticTeacher").update("serverUrl", serverUrl, vscode.ConfigurationTarget.Global);
+    await this.saveServerUrl(serverUrl);
 
     // Probe unauthenticated /api/auth/me first (succeeds on local dev servers with Auth:Enabled=false).
     const probe = new ClassBuilderClient({ session: { serverUrl, authMode: "none" } });
@@ -159,6 +160,67 @@ export class SessionManager {
     }
   }
 
+  /** Opens an invitation link: its item joins the guest who is signed in there, anyone else is signed in with it. */
+  async addInvitation({ serverUrl, code }: InvitationLink): Promise<StoredSession | null> {
+    const client = new ClassBuilderClient({ session: { serverUrl, authMode: "none" } });
+    try {
+      const existing = await this.getSession();
+      if (existing?.isGuest && existing.serverUrl === serverUrl && (await this.claimInvitation(code))) return existing;
+
+      const invitation = await client.guestInvitation(code).catch((err) => {
+        if (err instanceof HttpError && err.status === 404) return null;
+        throw err;
+      });
+      if (!invitation) {
+        const choice = await vscode.window.showWarningMessage(
+          "This invitation link was already used or is no longer valid. If you used it before, sign in with your email or phone.",
+          ...(existing ? [] : ["Sign In"]),
+        );
+        return choice ? await this.keepGuest(await this.signInGuestCode(serverUrl, "")) : null;
+      }
+
+      // Asked before the code is spent: a mailed code works once.
+      if (existing && !(existing.isGuest && existing.serverUrl === serverUrl && invitation.channel === "link")) {
+        const answer = await vscode.window.showWarningMessage(
+          `You are signed in${existing.userName ? ` as ${existing.userName}` : ""}. Opening "${invitation.itemTitle}" replaces this sign-in.`,
+          { modal: true },
+          "Continue",
+        );
+        if (!answer) return null;
+      }
+      return await this.keepGuest(
+        invitation.channel === "mail" ? await this.signInGuestInvitation(serverUrl, code) : await this.signInGuestCode(serverUrl, code),
+      );
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Could not add the invitation: ${invitationProblem(err)}`);
+      return null;
+    }
+  }
+
+  /** False when the code is none that joins the signed-in guest, such as one made for another address. */
+  private async claimInvitation(code: string): Promise<boolean> {
+    try {
+      await (await this.getClient())?.claimGuestInvitation(code);
+      return true;
+    } catch (err) {
+      if (err instanceof HttpError && [401, 404, 409].includes(err.status)) return false;
+      throw err;
+    }
+  }
+
+  private async keepGuest(session: StoredSession | null): Promise<StoredSession | null> {
+    if (session) {
+      await this.setSession(session);
+      // The session carries the address too, so a settings file that cannot be written does not undo the sign-in.
+      await this.saveServerUrl(session.serverUrl).catch(() => undefined);
+    }
+    return session;
+  }
+
+  private async saveServerUrl(serverUrl: string): Promise<void> {
+    await vscode.workspace.getConfiguration("agenticTeacher").update("serverUrl", serverUrl, vscode.ConfigurationTarget.Global);
+  }
+
   private async signInOAuth(
     serverUrl: string,
     meta: { authorization_endpoint: string; token_endpoint: string; registration_endpoint: string },
@@ -217,7 +279,8 @@ export class SessionManager {
     }
   }
 
-  private async signInGuestCode(serverUrl: string): Promise<StoredSession | null> {
+  /** Asks for an invitation code only when the caller has none to give. */
+  private async signInGuestCode(serverUrl: string, linkCode?: string): Promise<StoredSession | null> {
     const target = await vscode.window.showInputBox({
       title: "Guest Sign In",
       prompt: "Email address or phone number",
@@ -225,24 +288,34 @@ export class SessionManager {
     });
     if (!target?.trim()) return null;
 
-    const invitationCode = await vscode.window.showInputBox({
-      title: "Guest Sign In",
-      prompt: "Invitation code (optional, press Enter to skip)",
-      ignoreFocusOut: true,
-    });
+    const invitationCode =
+      linkCode ??
+      (await vscode.window.showInputBox({
+        title: "Guest Sign In",
+        prompt: "Invitation code (optional, press Enter to skip)",
+        ignoreFocusOut: true,
+      }));
     if (invitationCode === undefined) return null;
 
     const client = new ClassBuilderClient({ session: { serverUrl, authMode: "none" } });
     const challenge = await client.startGuestSignIn(target.trim(), invitationCode);
 
-    const code = await vscode.window.showInputBox({
-      title: "Guest Sign In",
-      prompt: `Verification code sent to ${challenge.target}`,
-      ignoreFocusOut: true,
-    });
-    if (!code?.trim()) return null;
-
-    const verified = await client.verifyGuestSignIn(challenge.challengeId, code.trim());
+    // The server takes five tries for one code.
+    let verified: { token: string; expiresAt: string } | undefined;
+    for (let tries = 0; !verified; tries++) {
+      if (tries === 5) throw new Error("The verification code is not correct or no longer valid. Start again.");
+      const sent = tries === 0 ? "Verification code sent" : "This code is not correct. Try again, it was sent";
+      const code = await vscode.window.showInputBox({
+        title: "Guest Sign In",
+        prompt: `${sent} to ${challenge.target}`,
+        ignoreFocusOut: true,
+      });
+      if (!code?.trim()) return null;
+      verified = await client.verifyGuestSignIn(challenge.challengeId, code.trim()).catch((err) => {
+        if (err instanceof HttpError && err.status === 401) return undefined;
+        throw err;
+      });
+    }
     const session: StoredSession = {
       serverUrl,
       authMode: "guest",
@@ -250,16 +323,17 @@ export class SessionManager {
       expiresAt: verified.expiresAt,
       isGuest: true,
     };
-    const me = await new ClassBuilderClient({ session }).me();
-    return { ...session, userName: me.name, isGuest: me.isGuest };
+    return this.withName(session);
   }
 
-  private async signInGuestInvitation(serverUrl: string): Promise<StoredSession | null> {
-    const inviteCode = await vscode.window.showInputBox({
-      title: "Guest Invitation",
-      prompt: "Invitation code",
-      ignoreFocusOut: true,
-    });
+  private async signInGuestInvitation(serverUrl: string, linkCode?: string): Promise<StoredSession | null> {
+    const inviteCode =
+      linkCode ??
+      (await vscode.window.showInputBox({
+        title: "Guest Invitation",
+        prompt: "Invitation code",
+        ignoreFocusOut: true,
+      }));
     if (!inviteCode?.trim()) return null;
 
     const client = new ClassBuilderClient({ session: { serverUrl, authMode: "none" } });
@@ -271,8 +345,13 @@ export class SessionManager {
       expiresAt: redeemed.expiresAt,
       isGuest: true,
     };
-    const me = await new ClassBuilderClient({ session }).me();
-    return { ...session, userName: me.name, isGuest: me.isGuest };
+    return this.withName(session);
+  }
+
+  /** The code is spent by now, so the session stays even when the server does not answer this one. */
+  private async withName(session: StoredSession): Promise<StoredSession> {
+    const me = await new ClassBuilderClient({ session }).me().catch(() => undefined);
+    return { ...session, userName: me?.name, isGuest: me?.isGuest ?? true };
   }
 
   private async signInLocal(serverUrl: string): Promise<StoredSession | null> {
@@ -312,6 +391,22 @@ export class SessionManager {
     const me = await new ClassBuilderClient({ session }).me();
     return { ...session, userName: me.name, isGuest: me.isGuest };
   }
+}
+
+/** The guest endpoints answer with a status and a reason, not with a text. */
+function invitationProblem(err: unknown): string {
+  if (!(err instanceof HttpError)) return err instanceof Error ? err.message : String(err);
+  const body = err.json as { reason?: string; retryInSeconds?: number } | undefined;
+  if (err.status === 429) {
+    if (!body?.retryInSeconds) return "Too many attempts. Try again later.";
+    const minutes = Math.ceil(body.retryInSeconds / 60);
+    return `Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  }
+  if (err.status === 409) return "This address already has an account. Use Sign In.";
+  if (err.status === 404) return "The invitation link is no longer valid.";
+  if (body?.reason === "mailOnly") return "Text messages are not available. Use an email address.";
+  if (body?.reason === "target") return "Enter a valid email address or phone number.";
+  return err.message;
 }
 
 interface LoopbackHandle {

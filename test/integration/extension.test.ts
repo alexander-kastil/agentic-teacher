@@ -74,6 +74,7 @@ describe("Class Teacher extension", () => {
       "agenticTeacher.progress.focus",
       "agenticTeacher.classes.focus",
       "agenticTeacher.signIn",
+      "agenticTeacher.addInvitation",
       "agenticTeacher.signOut",
       "agenticTeacher.refreshClasses",
       "agenticTeacher.downloadClass",
@@ -374,6 +375,130 @@ describe("Class Teacher extension", () => {
     } finally {
       server.close();
       fs.rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it("adds an invitation link: mailed, shared, used, joined to a guest, and asked before another account is left", async () => {
+    const server = "https://class-builder-mcp.integrations.at";
+    const link = (code: string) => `https://class-builder.app/einladung#${code}`;
+    const calls: string[] = [];
+    const used = new Set<string>();
+    const channels: Record<string, string> = { MAIL: "mail", MAIL2: "mail", LINK: "link" };
+    const json = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+    const guest = { session: { token: "guest", expiresAt: "2099-01-01T00:00:00Z" } };
+    let me = { name: "Guest", roles: [], permissions: [], isGuest: true };
+    let meStatus = 200;
+
+    const inputs: Array<string | undefined> = [];
+    const warnings: string[] = [];
+    const errors: string[] = [];
+    let answer: string | undefined;
+    const { fetch } = globalThis;
+    const { showInputBox, showWarningMessage, showInformationMessage, showErrorMessage } = vscode.window;
+    const dialogs = { showInputBox, showWarningMessage, showInformationMessage, showErrorMessage };
+    Object.assign(vscode.window, {
+      showInputBox: async () => inputs.shift(),
+      showWarningMessage: async (message: string) => {
+        warnings.push(message);
+        return answer;
+      },
+      showErrorMessage: async (message: string) => void errors.push(message),
+      showInformationMessage: async () => undefined,
+    });
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      assert.ok(url.startsWith(`${server}/`), url);
+      const route = url.slice(server.length);
+      const body = init?.body ? (JSON.parse(String(init.body)) as { code?: string; target?: string }) : {};
+      if (init?.method === "POST") calls.push(`${route.replace("/api/", "")} ${body.target ?? ""} ${body.code ?? ""}`.replace(/ +/g, " ").trim());
+      const live = body.code !== undefined && body.code in channels && !used.has(body.code);
+      if (route === "/api/auth/me") return meStatus === 200 ? json(200, me) : json(meStatus);
+      if (route === "/api/courses") return json(200, []);
+      if (route === "/api/guest/invitation") return live ? json(200, { channel: channels[body.code!], itemKind: "course", itemTitle: "Demo Class" }) : json(404);
+      if (route === "/api/guest/redeem" || route === "/api/auth/guest/claim") {
+        if (!live) return json(404);
+        if (channels[body.code!] === "link") return json(409);
+        used.add(body.code!);
+        return json(200, guest);
+      }
+      if (route === "/api/guest/start") return body.target === "nobody" ? json(400, { reason: "target" }) : json(200, { challengeId: "ch1", channel: "mail", target: body.target });
+      if (route === "/api/guest/verify") return body.code === "123456" ? json(200, guest) : json(401);
+      return json(404);
+    }) as typeof globalThis.fetch;
+
+    const config = () => vscode.workspace.getConfiguration("agenticTeacher");
+    const add = async (code: string) => {
+      calls.length = warnings.length = errors.length = 0;
+      return vscode.commands.executeCommand<{ serverUrl: string; authMode: string; isGuest: boolean } | null>("agenticTeacher.addInvitation", link(code));
+    };
+    const signOut = () => vscode.commands.executeCommand("agenticTeacher.signOut");
+    try {
+      await signOut();
+      await config().update("serverUrl", undefined, vscode.ConfigurationTarget.Global);
+
+      // Nothing is stored for a code that opens nothing.
+      assert.equal(await add("GONE"), null);
+      assert.equal(config().inspect("serverUrl")?.globalValue, undefined);
+
+      assert.equal((await add("MAIL"))?.isGuest, true);
+      assert.deepEqual(calls, ["guest/invitation MAIL", "guest/redeem MAIL"]);
+      assert.equal(config().inspect("serverUrl")?.globalValue, server);
+
+      // Another mailed code joins the signed-in guest, a shared link asks for the address.
+      assert.ok(await add("MAIL2"));
+      assert.deepEqual(calls, ["auth/guest/claim MAIL2"]);
+      inputs.push("me@example.com", "123456");
+      assert.ok(await add("LINK"));
+      assert.deepEqual(calls, ["auth/guest/claim LINK", "guest/invitation LINK", "guest/start me@example.com LINK", "guest/verify 123456"]);
+      assert.deepEqual(warnings, []);
+
+      // A code already used in the browser: back in with the address alone.
+      await signOut();
+      answer = "Sign In";
+      inputs.push("me@example.com", "123456");
+      assert.ok(await add("MAIL"));
+      assert.deepEqual(calls, ["guest/invitation MAIL", "guest/start me@example.com", "guest/verify 123456"]);
+
+      await signOut();
+      inputs.push("nobody");
+      assert.equal(await add("LINK"), null);
+      assert.deepEqual(errors, ["Could not add the invitation: Enter a valid email address or phone number."]);
+
+      // A typo in the code asks again for the same one, another start would be held back.
+      inputs.push("me@example.com", "000000", "123456");
+      assert.ok(await add("LINK"));
+      assert.deepEqual(calls.slice(1), ["guest/start me@example.com LINK", "guest/verify 000000", "guest/verify 123456"]);
+
+      // A code the server no longer takes ends after five tries.
+      await signOut();
+      errors.length = 0;
+      inputs.push("me@example.com", ...Array(5).fill("000000"));
+      assert.equal(await add("LINK"), null);
+      assert.deepEqual(errors, ["Could not add the invitation: The verification code is not correct or no longer valid. Start again."]);
+
+      // The code is spent once the server has taken it: the session stays without the name.
+      await signOut();
+      used.delete("MAIL");
+      meStatus = 503;
+      assert.equal((await add("MAIL"))?.isGuest, true);
+      meStatus = 200;
+
+      // Someone else's session is left only after a yes, and the code stays unspent until then.
+      me = { ...me, name: "Teacher", isGuest: false };
+      await vscode.commands.executeCommand("agenticTeacher.signIn", server);
+      used.delete("MAIL");
+      answer = undefined;
+      assert.equal(await add("MAIL"), null);
+      assert.deepEqual(warnings, ['You are signed in as Teacher. Opening "Demo Class" replaces this sign-in.']);
+      assert.deepEqual(calls, ["guest/invitation MAIL"]);
+      answer = "Continue";
+      me = { ...me, name: "Guest", isGuest: true };
+      assert.equal((await add("MAIL"))?.authMode, "guest");
+    } finally {
+      globalThis.fetch = fetch;
+      Object.assign(vscode.window, dialogs);
+      await signOut();
+      await config().update("serverUrl", undefined, vscode.ConfigurationTarget.Global);
     }
   });
 });
