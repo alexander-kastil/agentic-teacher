@@ -1,6 +1,6 @@
 {
-  "name": "class-teacher",
-  "displayName": "Class Teacher",
+  "name": "agentic-teacher",
+  "displayName": "Agentic Teacher",
   "description": "Browse and download Class Builder classes, demos, labs and assets in VS Code, and review agentic-teacher corrections, profiles and rule progress.",
   "version": "0.4.0",
   "publisher": "integrations-at",
