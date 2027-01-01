@@ -20,8 +20,8 @@ import { appPage } from "./invitationLink";
 import { SessionManager } from "./authFlow";
 
 /** What the target folder of a download is made of. */
-type CourseRef = Pick<CourseSummary, "slug">;
-type ModuleRef = Pick<ModuleSummary, "slug" | "sequence">;
+type CourseRef = Pick<CourseSummary, "id" | "slug">;
+type ModuleRef = Pick<ModuleSummary, "id" | "slug" | "sequence" | "labs" | "demos">;
 
 /** A module with everything its resources show, for the tree and the page alike. */
 export interface ModuleContext {
@@ -141,7 +141,7 @@ export class ClassesProvider implements vscode.TreeDataProvider<ClassTreeNode> {
 
   private inModule(context: ModuleContext): InModule {
     const { detail } = context;
-    return { context, course: { slug: detail.courseSlug }, module: detail, moduleDetail: detail };
+    return { context, course: { id: detail.courseId, slug: detail.courseSlug }, module: detail, moduleDetail: detail };
   }
 
   /** The tree node downloadAsset takes for one file of a lab or demo. */

@@ -213,6 +213,11 @@ export function plannedFiles(buf: Buffer, destDir: string): string[] {
   return fileNames(entries).map((f) => (f.startsWith(own) ? f.slice(own.length) : f).toLowerCase());
 }
 
+/** What an archive brings at its top, its folder as a rule, in lower case. */
+export function topNames(buf: Buffer): string[] {
+  return [...new Set(fileNames(listZipEntries(buf)).map((f) => f.split("/")[0].toLowerCase()))];
+}
+
 /** Extracts a ZIP buffer into destDir and returns the normalized relative paths of all written files. */
 export function extractZip(buf: Buffer, destDir: string, options: ExtractZipOptions = {}): string[] {
   const entries = listZipEntries(buf);
