@@ -34,9 +34,16 @@ export function findChanged(stageDir: string, destDir: string): string[] {
 /** Copies what is missing in the destination, and the files named in replace. Every other file stays as it is. */
 export function placeFiles(stageDir: string, destDir: string, replace: string[] = []): void {
   fs.mkdirSync(destDir, { recursive: true });
-  for (const { rel, isFolder } of listEntries(stageDir)) {
+  const entries = listEntries(stageDir);
+  for (const { rel, isFolder } of entries) {
     const target = path.join(destDir, rel);
     if (isFolder) fs.mkdirSync(target, { recursive: true });
     else if (replace.includes(rel) || !fs.existsSync(target)) fs.copyFileSync(path.join(stageDir, rel), target);
+  }
+  // VS Code joins a folder that holds only one folder with that folder into one Explorer row.
+  for (const { rel } of entries.filter((entry) => entry.isFolder)) {
+    const folder = path.join(destDir, rel);
+    const held = fs.readdirSync(folder, { withFileTypes: true });
+    if (held.length === 1 && held[0].isDirectory()) fs.writeFileSync(path.join(folder, ".gitkeep"), "");
   }
 }

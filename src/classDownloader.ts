@@ -2,7 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ClassBuilderClient, DemoSummary, DownloadLink, LabSummary, ModuleDetail } from "./classClient";
-import { extractZip, isExtractableZipName, isZipBuffer } from "./zipExtract";
+import { extractZip, isExtractableZipName, isZipBuffer, plannedFiles } from "./zipExtract";
 
 export interface DownloadResult {
   rootDir: string;
@@ -29,6 +29,25 @@ export function sanitizeSegment(value: string, fallback: string): string {
   return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned : fallback;
 }
 
+type Kind = "demo" | "lab";
+type Numbered = { slug?: string; sequence: number };
+
+/** The slug of a module, or its number where it has none. */
+export const moduleName = (module: Numbered): string => module.slug || `module-${String(module.sequence).padStart(2, "0")}`;
+
+/** The folder of a module under the one of its class. */
+export const moduleSegment = (module: Numbered): string => sanitizeSegment(moduleName(module), `module-${module.sequence}`);
+
+/** The folder of a lab or demo under the one of its module. */
+export const itemPath = (kind: Kind, item: Numbered, name = item.slug || `${kind}-${item.sequence}`): string =>
+  path.join(kind === "lab" ? "labs" : "demos", sanitizeSegment(name, `${kind}-${item.sequence}`));
+
+/** The demos and then the labs of a module. */
+const itemsOf = (module: ModuleDetail): Array<{ kind: Kind; item: DemoSummary | LabSummary }> => [
+  ...(module.demos ?? []).map((item) => ({ kind: "demo" as const, item })),
+  ...(module.labs ?? []).map((item) => ({ kind: "lab" as const, item })),
+];
+
 function writeTextFile(filePath: string, content: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content, "utf8");
@@ -49,20 +68,47 @@ export async function downloadAsset(
   destDir: string,
   onProgress?: ProgressCallback,
 ): Promise<DownloadResult> {
+  return writeAsset(await fetchAsset(client, download, onProgress), destDir);
+}
+
+async function fetchAsset(client: ClassBuilderClient, download: DownloadLink, onProgress?: ProgressCallback) {
   onProgress?.(`Downloading ${download.name}...`);
   const fetched = await client.downloadMedia(download.url);
-  fs.mkdirSync(destDir, { recursive: true });
-
   const effectiveName = fetched.filename || download.name || "asset";
-  if (shouldExtractArchive(effectiveName, fetched.buffer) || shouldExtractArchive(download.name, fetched.buffer)) {
-    const extracted = extractZip(fetched.buffer, destDir);
-    return { rootDir: destDir, files: extracted };
-  }
+  const archive = shouldExtractArchive(effectiveName, fetched.buffer) || shouldExtractArchive(download.name, fetched.buffer);
+  return { download, buffer: fetched.buffer, effectiveName, archive };
+}
+
+function writeAsset({ download, buffer, effectiveName, archive }: Awaited<ReturnType<typeof fetchAsset>>, destDir: string): DownloadResult {
+  fs.mkdirSync(destDir, { recursive: true });
+  if (archive) return { rootDir: destDir, files: extractZip(buffer, destDir) };
 
   const safeName = sanitizeSegment(download.name || effectiveName, "asset");
-  const target = path.join(destDir, safeName);
-  fs.writeFileSync(target, fetched.buffer);
+  fs.writeFileSync(path.join(destDir, safeName), buffer);
   return { rootDir: destDir, files: [safeName] };
+}
+
+/**
+ * All downloads of one lab or demo into its folder, the same by every way it is downloaded. A starter and a solution whose files
+ * would land on each other get a folder each. Returns the files, relative to itemDir.
+ */
+export async function downloadItemAssets(
+  client: ClassBuilderClient,
+  downloads: DownloadLink[],
+  itemDir: string,
+  onProgress?: ProgressCallback,
+): Promise<string[]> {
+  const assets: Array<Awaited<ReturnType<typeof fetchAsset>>> = [];
+  for (const download of downloads) assets.push(await fetchAsset(client, download, onProgress));
+
+  const pair = ["starter", "solution"].map((kind) => assets.filter((a) => a.archive && a.download.kind === kind));
+  const [starter, solution] = pair.map((half) => new Set(half.flatMap((a) => plannedFiles(a.buffer, itemDir))));
+  const apart = [...starter].some((file) => solution.has(file));
+
+  return assets.flatMap((asset) => {
+    const own = apart && pair.flat().includes(asset) ? asset.download.kind : "";
+    return writeAsset(asset, path.join(itemDir, own)).files.map((f) => (own ? `${own}/${f}` : f));
+  });
 }
 
 /** Downloads a single lab or demo markdown guide and (by default) extracts all of its starter/solution/file assets beside it. */
@@ -78,13 +124,11 @@ export async function downloadDemoOrLab(
   const { includeAssets = true, onProgress } = options;
   onProgress?.(`Downloading ${kind} "${item.title}"...`);
   const detail = kind === "lab" ? await client.getLab(item.id) : await client.getDemo(item.id);
-  const itemFolder = sanitizeSegment(item.slug || `${kind}-${String(item.sequence).padStart(2, "0")}`, `${kind}-${item.sequence}`);
   const itemDir = path.join(
     destDir,
     sanitizeSegment(courseSlug, "class"),
     sanitizeSegment(moduleSlug, "module"),
-    kind === "lab" ? "labs" : "demos",
-    itemFolder,
+    itemPath(kind, item, item.slug || `${kind}-${String(item.sequence).padStart(2, "0")}`),
   );
   fs.mkdirSync(itemDir, { recursive: true });
 
@@ -94,12 +138,7 @@ export async function downloadDemoOrLab(
   writeTextFile(guideFile, content);
   files.push("README.md");
 
-  if (includeAssets && item.downloads && item.downloads.length > 0) {
-    for (const asset of item.downloads) {
-      const res = await downloadAsset(client, asset, itemDir, onProgress);
-      files.push(...res.files);
-    }
-  }
+  if (includeAssets) files.push(...(await downloadItemAssets(client, item.downloads ?? [], itemDir, onProgress)));
 
   return { rootDir: itemDir, guideFile, files };
 }
@@ -114,7 +153,7 @@ export async function downloadModule(
 ): Promise<DownloadResult> {
   onProgress?.("Loading module details...");
   const mod = await client.getModule(moduleId);
-  return writeModuleContent(client, courseSlug || mod.courseSlug, mod, destDir, true, onProgress);
+  return writeModuleContent(client, courseSlug || mod.courseSlug, mod, destDir, onProgress);
 }
 
 async function writeModuleContent(
@@ -122,12 +161,10 @@ async function writeModuleContent(
   courseSlug: string,
   mod: ModuleDetail,
   destDir: string,
-  includeItemAssets: boolean,
   onProgress?: ProgressCallback,
 ): Promise<DownloadResult> {
-  const modSlug = sanitizeSegment(mod.slug || `module-${String(mod.sequence).padStart(2, "0")}`, `module-${mod.sequence}`);
-  const courseDir = path.join(destDir, sanitizeSegment(courseSlug, "class"));
-  const modDir = path.join(courseDir, modSlug);
+  const modSlug = moduleSegment(mod);
+  const modDir = path.join(destDir, sanitizeSegment(courseSlug, "class"), modSlug);
   fs.mkdirSync(modDir, { recursive: true });
   const files: string[] = [];
 
@@ -137,19 +174,8 @@ async function writeModuleContent(
     files.push(toRelPosix(modDir, knowledgeFile));
   }
 
-  for (const demo of mod.demos ?? []) {
-    const res = await downloadDemoOrLab(client, "demo", courseSlug, modSlug, demo, destDir, {
-      includeAssets: includeItemAssets,
-      onProgress,
-    });
-    files.push(...res.files.map((f) => toRelPosix(modDir, path.join(res.rootDir, f))));
-  }
-
-  for (const lab of mod.labs ?? []) {
-    const res = await downloadDemoOrLab(client, "lab", courseSlug, modSlug, lab, destDir, {
-      includeAssets: includeItemAssets,
-      onProgress,
-    });
+  for (const { kind, item } of itemsOf(mod)) {
+    const res = await downloadDemoOrLab(client, kind, courseSlug, modSlug, item, destDir, { onProgress });
     files.push(...res.files.map((f) => toRelPosix(modDir, path.join(res.rootDir, f))));
   }
 
@@ -170,42 +196,13 @@ export async function downloadClassAssets(
   const targetDir = path.join(destDir, slug);
   fs.mkdirSync(targetDir, { recursive: true });
 
-  const moduleDetails: ModuleDetail[] = [];
-  let assetsUrl: string | null = null;
-  for (const m of course.modules) {
-    const detail = await client.getModule(m.id);
-    moduleDetails.push(detail);
-    if (!assetsUrl && detail.assetsUrl) {
-      assetsUrl = detail.assetsUrl;
-      break;
-    }
-  }
-
-  if (assetsUrl) {
-    onProgress?.("Downloading class demo & lab assets...");
-    const fetched = await client.downloadMedia(assetsUrl);
-    const extracted = extractZip(fetched.buffer, targetDir);
-    return { rootDir: targetDir, files: extracted };
-  }
-
-  // Fallback when no combined <slug>-assets.zip exists: download each lab/demo asset individually.
+  // Item by item and not from <slug>-assets.zip, which keeps the repository's paths: a lab lands where it does when taken alone.
   const files: string[] = [];
-  const seen = new Set<string>();
-  for (const mod of moduleDetails) {
-    const modSlug = sanitizeSegment(mod.slug || `module-${String(mod.sequence).padStart(2, "0")}`, `module-${mod.sequence}`);
-    const items: Array<{ kind: "demo" | "lab"; item: DemoSummary | LabSummary }> = [
-      ...(mod.demos ?? []).map((item) => ({ kind: "demo" as const, item })),
-      ...(mod.labs ?? []).map((item) => ({ kind: "lab" as const, item })),
-    ];
-    for (const { kind, item } of items) {
-      const itemFolder = sanitizeSegment(item.slug || `${kind}-${item.sequence}`, `${kind}-${item.sequence}`);
-      const itemDir = path.join(targetDir, modSlug, kind === "lab" ? "labs" : "demos", itemFolder);
-      for (const dl of item.downloads ?? []) {
-        if (seen.has(dl.url)) continue;
-        seen.add(dl.url);
-        const res = await downloadAsset(client, dl, itemDir, onProgress);
-        files.push(...res.files.map((f) => toRelPosix(targetDir, path.join(res.rootDir, f))));
-      }
+  for (const mod of await Promise.all(course.modules.map((m) => client.getModule(m.id)))) {
+    for (const { kind, item } of itemsOf(mod)) {
+      const itemDir = path.join(targetDir, moduleSegment(mod), itemPath(kind, item));
+      const taken = await downloadItemAssets(client, item.downloads ?? [], itemDir, onProgress);
+      files.push(...taken.map((f) => toRelPosix(targetDir, path.join(itemDir, f))));
     }
   }
 
@@ -245,7 +242,8 @@ function unpackNestedExportAssets(targetDir: string, extractedFiles: string[]): 
       const parentRel = repoRel.slice(0, -4);
       const slash = parentRel.lastIndexOf("/");
       const parentDir = slash > 0 ? path.join(targetDir, ...parentRel.slice(0, slash).split("/")) : targetDir;
-      const extracted = extractZip(buf, parentDir);
+      // The archive holds the folder that belongs into this one, whatever its parent is called.
+      const extracted = extractZip(buf, parentDir, { stripPrefix: "" });
       added.push(...extracted.map((f) => toRelPosix(targetDir, path.join(parentDir, ...f.split("/")))));
     } else {
       const destFile = path.join(targetDir, ...repoRel.split("/"));
@@ -314,23 +312,9 @@ export async function downloadClass(
     }
   }
 
-  const moduleDetails: ModuleDetail[] = [];
-  let assetsUrl: string | null = null;
   for (const m of course.modules) {
     onProgress?.(`Loading module ${m.sequence}: ${m.title}...`);
-    const detail = await client.getModule(m.id);
-    moduleDetails.push(detail);
-    if (!assetsUrl && detail.assetsUrl) assetsUrl = detail.assetsUrl;
-  }
-
-  if (assetsUrl) {
-    onProgress?.("Downloading and extracting demo & lab assets...");
-    const assetsZip = await client.downloadMedia(assetsUrl);
-    files.push(...extractZip(assetsZip.buffer, actualDir));
-  }
-
-  for (const detail of moduleDetails) {
-    const res = await writeModuleContent(client, actualSlug, detail, destDir, !assetsUrl, onProgress);
+    const res = await writeModuleContent(client, actualSlug, await client.getModule(m.id), destDir, onProgress);
     files.push(...res.files.map((f) => toRelPosix(actualDir, path.join(res.rootDir, ...f.split("/")))));
   }
 

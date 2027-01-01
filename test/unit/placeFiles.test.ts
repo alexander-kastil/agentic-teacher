@@ -76,4 +76,16 @@ describe("placeFiles", () => {
     placeFiles(stage, dest, changed);
     assert.equal(fs.statSync(path.join(dest, "lab", "README.md")).mtime.getTime(), old.getTime());
   });
+
+  it("writes an empty .gitkeep into each downloaded folder that holds nothing but one folder", () => {
+    write(stage, "course/module/demos/demo/main.cs", "// demo\n");
+    write(dest, "course/module/demos/mine.md", "mine\n");
+    placeFiles(stage, dest);
+    assert.equal(read("course/.gitkeep"), "");
+    assert.equal(read("course/module/.gitkeep"), "");
+    for (const rel of [".", "course/module/demos", "course/module/demos/demo", "lab", "lab/starter"]) {
+      assert.equal(fs.existsSync(path.join(dest, rel, ".gitkeep")), false, rel);
+    }
+    assert.deepEqual(findChanged(stage, dest), []);
+  });
 });

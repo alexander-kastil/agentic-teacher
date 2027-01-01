@@ -1,0 +1,117 @@
+<!-- A module: its Resources pane, its rail and the guide beside it. The slots are read as page.html says. -->
+<template id="module">
+  {{bar}}
+  <div class="layout">{{pane}}<main id="content" class="card text prose">{{content}}</main></div>
+</template>
+
+<template id="module-number">
+  <span class="muted">Module {{sequence}}</span>
+</template>
+
+<template id="pane">
+  <aside id="resources" class="resources{{collapsed}}" aria-label="Resources">
+    <div class="full" ?inert="{{inert}}">
+      <div class="resources-head"><h2>Resources</h2>{{home}}{{toggle}}</div>
+      <div class="resources-body">{{title}}{{sections}}{{assets}}</div>
+    </div>
+    {{rail}}
+  </aside>
+</template>
+
+<template id="home">
+  <button type="button" class="tool" aria-label="My Learnings, all classes" data-tip="My Learnings" data-tip-sub="All classes" data-msg="{{message}}">{{icon}}</button>
+</template>
+
+<template id="toggle">
+  <button type="button" class="tool" aria-label="{{label}}" data-tip="{{label}}" data-tip-sub="Alt+Shift+B" aria-expanded="{{expanded}}" aria-controls="resources" aria-keyshortcuts="Alt+Shift+B" data-collapse>{{icon}}</button>
+</template>
+
+<template id="class-title">
+  <h3>{{title}}</h3>
+</template>
+
+<template id="class-link">
+  <button type="button" class="class-title" data-msg="{{message}}">{{title}}</button>
+</template>
+
+<template id="section">
+  <details class="section" data-section="{{key}}" ?open="{{open}}">
+    <summary>{{icon}}{{heading}}{{chevron}}</summary>
+    <div class="body">{{body}}</div>
+  </details>
+</template>
+
+<template id="section-title">
+  <h2>{{title}}</h2>
+</template>
+
+<!-- The header of Teachings names the teaching of the module on the page while the section is closed. -->
+<template id="teachings-title">
+  <div class="heading"><h2>{{title}}</h2><div class="now">{{current}}</div></div>
+</template>
+
+<template id="entry">
+  <li><div class="entry">{{open}}{{download}}</div></li>
+</template>
+
+<template id="row">
+  <button type="button" class="row" data-id="{{id}}" aria-current="{{current}}" data-msg="{{message}}">{{content}}</button>
+</template>
+
+<template id="row-still">
+  <span class="row">{{content}}</span>
+</template>
+
+<template id="row-content">
+  <span class="badge">{{number}}</span><span class="label two">{{title}}</span>
+</template>
+
+<template id="slot">
+  <span class="slot"></span>
+</template>
+
+<template id="tool">
+  <button type="button" class="tool" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" data-msg="{{message}}">{{icon}}</button>
+</template>
+
+<template id="download-menu">
+  <span class="downloads">
+    <button type="button" class="tool" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" aria-haspopup="menu" aria-expanded="false" data-menu>{{icon}}</button>
+    <span class="menu" role="menu" aria-label="Download" hidden>{{items}}</span>
+  </span>
+</template>
+
+<template id="menu-item">
+  <button type="button" role="menuitem" aria-label="{{label}}" data-msg="{{message}}">{{text}}</button>
+</template>
+
+<template id="assets">
+  <div class="links">
+    <button type="button" class="wide" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" data-msg="{{message}}">{{icon}}{{text}}</button>
+  </div>
+</template>
+
+<template id="rail">
+  <nav class="rail" aria-label="Resources, collapsed" ?inert="{{inert}}">{{toggle}}{{home}}{{buttons}}</nav>
+</template>
+
+<template id="rail-button">
+  <button type="button" class="rail-btn" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" data-rail="{{section}}" aria-current="{{current}}">{{icon}}<span class="rail-count" aria-hidden="true">{{count}}</span></button>
+</template>
+
+<template id="guide">
+  <p class="overline">{{kind}} {{sequence}}</p>
+  {{content}}{{steps}}
+</template>
+
+<template id="steps">
+  <div class="steps">{{previous}}{{next}}</div>
+</template>
+
+<template id="step">
+  <button type="button" class="start{{side}}" data-msg="{{message}}">{{label}}</button>
+</template>
+
+<template id="guide-failed">
+  <p role="alert">Could not load the {{kind}}.</p>
+</template>

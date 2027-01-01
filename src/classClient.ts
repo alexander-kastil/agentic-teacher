@@ -1,6 +1,6 @@
 // Pure Node.js REST & OAuth client for class-builder-mcp. No vscode import: unit-testable with node:test.
 
-export type AuthMode = "none" | "oauth" | "local" | "guest";
+export type AuthMode = "none" | "oauth" | "local" | "guest" | "connection";
 
 export interface StoredSession {
   serverUrl: string;
@@ -31,6 +31,7 @@ export interface CourseSummary {
   labCount: number;
   demoCount: number;
   canEdit?: boolean;
+  imageUrl?: string | null;
 }
 
 /** A module bought without its class. */
@@ -86,6 +87,11 @@ export interface ModuleSummary {
   slideCount: number;
   labCount: number;
   demoCount: number;
+  videoCount?: number;
+  instructionCount?: number;
+  checkpointQuestionCount?: number;
+  finalQuestionCount?: number;
+  topics?: Array<{ title: string }>;
   labs: LabSummary[];
   demos: DemoSummary[];
 }
@@ -106,6 +112,17 @@ export interface CourseDetail {
   deployment?: { title: string; guide: string } | null;
   mediaRoot?: string | null;
   setupRequirements?: SetupRequirement[];
+  imageUrl?: string | null;
+  finalQuiz?: { id: string; title: string; questionCount: number } | null;
+  tags?: string[];
+  level?: string | null;
+  audience?: string[];
+  prerequisites?: string[];
+  durationDays?: number | null;
+  dailyRate?: string | null;
+  material?: string | null;
+  free?: boolean;
+  maxParticipants?: number | null;
 }
 
 export interface ModuleDetail {
@@ -118,10 +135,46 @@ export interface ModuleDetail {
   courseSlug: string;
   labs: LabSummary[];
   demos: DemoSummary[];
-  deployment?: { title: string; guide: string } | null;
   mediaRoot?: string | null;
   assetsUrl?: string | null;
-  labsUrl?: string | null;
+  slides?: Slide[];
+  courseTitle?: string;
+  /** A module the person has without its class; it brings its own part of the .teach. */
+  moduleOnly?: boolean;
+  teach?: Teach | null;
+}
+
+export interface Slide {
+  sequence: number;
+  narrationText?: string | null;
+}
+
+/** The parts of a .teach file (schema teach/1) the resources read. */
+export interface Teach {
+  course?: { title?: string };
+  modules: Array<{
+    id: string;
+    number: number;
+    title: string;
+    transcript: string;
+    videos: Array<{
+      paragraphs: Array<{ start: number }>;
+      slides: Array<{ paragraph: number }>;
+      demos?: Array<{ title: string; guide?: string }>;
+    }>;
+  }>;
+}
+
+/** The parts of a class's manifest the resources read: its .teach file and where its texts are written. */
+export interface CourseMetadata {
+  teach?: string;
+  modules?: Array<{
+    id?: string;
+    number?: number;
+    knowledge?: string;
+    demos?: Array<{ title?: string; guide?: string }>;
+    labs?: Array<{ title?: string; guide?: string }>;
+  }>;
 }
 
 export interface GuideDetail {
@@ -251,7 +304,52 @@ export class ClassBuilderClient {
     return Number.isFinite(ms) && ms - Date.now() < 60_000;
   }
 
-  private async tryRefreshToken(): Promise<boolean> {
+  private renewing?: Promise<boolean>;
+
+  /** One renewal for the requests running side by side: the connection route is rate limited and a refresh token may be spent by its use. */
+  private tryRefreshToken(): Promise<boolean> {
+    const renew = () => (this.session.authMode === "connection" ? this.renewNow() : this.refreshOAuth());
+    return (this.renewing ??= renew().finally(() => (this.renewing = undefined)));
+  }
+
+  /** False only when the connection is over; any other failure throws, so it does not end the sign-in. */
+  private async renewNow(): Promise<boolean> {
+    if (!this.session.refreshToken) return false;
+    const res = await this.post("/api/connect/renew", { refreshToken: this.session.refreshToken });
+    if (res.status === 401) return false;
+    if (!res.ok) throw await this.failure(res);
+    const data = (await res.json()) as { accessToken: string; expiresAt: string };
+    this.session = { ...this.session, accessToken: data.accessToken, expiresAt: data.expiresAt };
+    await this.onSessionUpdated?.(this.currentSession);
+    return true;
+  }
+
+  private post(route: string, body: unknown): Promise<Response> {
+    return this.fetchImpl(`${this.session.serverUrl}${route}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  private async failure(res: Response): Promise<HttpError> {
+    const text = await res.text().catch(() => "");
+    return new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
+  }
+
+  async redeemConnectCode(code: string): Promise<{ accessToken: string; refreshToken: string; expiresAt: string; courseId: string; courseTitle: string }> {
+    const res = await this.post("/api/connect", { code });
+    if (!res.ok) throw await this.failure(res);
+    return (await res.json()) as { accessToken: string; refreshToken: string; expiresAt: string; courseId: string; courseTitle: string };
+  }
+
+  /** Ends the connection of this session on the server. */
+  async endConnection(): Promise<void> {
+    const res = await this.post("/api/connect/end", { refreshToken: this.session.refreshToken });
+    if (!res.ok) throw await this.failure(res);
+  }
+
+  private async refreshOAuth(): Promise<boolean> {
     if (!this.session.refreshToken || !this.session.clientId) return false;
     const meta = await this.discoverOAuth();
     if (!meta?.token_endpoint) return false;
@@ -298,10 +396,7 @@ export class ClassBuilderClient {
     const headers = new Headers(init.headers ?? {});
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
     const res = await this.request(pathOrUrl, { ...init, headers });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
     return (await res.json()) as T;
   }
 
@@ -333,6 +428,11 @@ export class ClassBuilderClient {
     return this.requestJson<CourseDetail>(`/api/courses/${encodeURIComponent(courseId)}`);
   }
 
+  /** Names the class's .teach file and its guides, relative to its media folder. */
+  async getCourseMetadata(courseId: string): Promise<CourseMetadata> {
+    return this.requestJson<CourseMetadata>(`/api/courses/${encodeURIComponent(courseId)}/metadata`);
+  }
+
   async getModule(moduleId: string): Promise<ModuleDetail> {
     return this.requestJson<ModuleDetail>(`/api/modules/${encodeURIComponent(moduleId)}`);
   }
@@ -353,10 +453,7 @@ export class ClassBuilderClient {
   async downloadCourseExport(courseId: string): Promise<DownloadedFile | null> {
     const res = await this.request(`/api/courses/${encodeURIComponent(courseId)}/export`, { method: "GET" });
     if (res.status === 403) return null;
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
     const arrayBuffer = await res.arrayBuffer();
     const filename = parseContentDispositionFilename(res.headers.get("content-disposition")) ?? `${courseId}.zip`;
     return {
@@ -376,10 +473,7 @@ export class ClassBuilderClient {
       headers["Authorization"] = `Bearer ${this.session.accessToken}`;
     }
     const res = await this.fetchImpl(url, { method: "GET", headers });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
     const arrayBuffer = await res.arrayBuffer();
     const headerName = parseContentDispositionFilename(res.headers.get("content-disposition"));
     const urlPath = new URL(url).pathname;
@@ -416,10 +510,7 @@ export class ClassBuilderClient {
         response_types: ["code"],
       }),
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
     const data = (await res.json()) as { client_id: string };
     return { clientId: data.client_id };
   }
@@ -440,10 +531,7 @@ export class ClassBuilderClient {
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: body.toString(),
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
     const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
     return {
       accessToken: data.access_token,
@@ -453,72 +541,36 @@ export class ClassBuilderClient {
   }
 
   async loginLocal(username: string, password: string): Promise<{ challengeId: string; maskedEmail: string }> {
-    const res = await this.fetchImpl(`${this.session.serverUrl}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    const res = await this.post("/api/auth/login", { username, password });
+    if (!res.ok) throw await this.failure(res);
     return (await res.json()) as { challengeId: string; maskedEmail: string };
   }
 
   async verifyLocalLogin(challengeId: string, code: string): Promise<{ token: string; expiresAt: string }> {
-    const res = await this.fetchImpl(`${this.session.serverUrl}/api/auth/login/verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ challengeId, code }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    const res = await this.post("/api/auth/login/verify", { challengeId, code });
+    if (!res.ok) throw await this.failure(res);
     return (await res.json()) as { token: string; expiresAt: string };
   }
 
   async startGuestSignIn(target: string, invitationCode?: string): Promise<{ challengeId: string; channel: string; target: string }> {
     const payload: { target: string; code?: string } = { target };
     if (invitationCode?.trim()) payload.code = invitationCode.trim();
-    const res = await this.fetchImpl(`${this.session.serverUrl}/api/guest/start`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    const res = await this.post("/api/guest/start", payload);
+    if (!res.ok) throw await this.failure(res);
     return (await res.json()) as { challengeId: string; channel: string; target: string };
   }
 
   async verifyGuestSignIn(challengeId: string, code: string): Promise<{ token: string; expiresAt: string }> {
-    const res = await this.fetchImpl(`${this.session.serverUrl}/api/guest/verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ challengeId, code }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
-    const data = (await res.json()) as { session: { token: string; expiresAt: string } };
-    return data.session;
+    return this.guestSession(await this.post("/api/guest/verify", { challengeId, code }));
   }
 
   async redeemGuestInvitation(code: string): Promise<{ token: string; expiresAt: string }> {
-    const res = await this.fetchImpl(`${this.session.serverUrl}/api/guest/redeem`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ code }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
-    const data = (await res.json()) as { session: { token: string; expiresAt: string } };
-    return data.session;
+    return this.guestSession(await this.post("/api/guest/redeem", { code }));
+  }
+
+  private async guestSession(res: Response): Promise<{ token: string; expiresAt: string }> {
+    if (!res.ok) throw await this.failure(res);
+    return ((await res.json()) as { session: { token: string; expiresAt: string } }).session;
   }
 
   /** What an unused invitation code opens: a "mail" code signs in on its own, a "link" code needs an email or phone. */
@@ -537,9 +589,6 @@ export class ClassBuilderClient {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ code }),
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new HttpError(res.status, extractErrorMessage(res.status, res.statusText, text), text);
-    }
+    if (!res.ok) throw await this.failure(res);
   }
 }

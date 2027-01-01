@@ -1,6 +1,5 @@
 .vscode/**
 .vscode-test/**
-.vscode-test.mjs
 src/**
 test/**
 out/test/**
@@ -8,9 +7,9 @@ out/test/**
 **/*.ts
 tsconfig.json
 node_modules/**
+!node_modules/mermaid/dist/mermaid.min.js
 .gitignore
-*.vsix
-azure-pipelines.yml
+**/*.vsix
 media/teacher.svg
 tools/**
 .claude-plugin/**

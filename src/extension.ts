@@ -2,7 +2,9 @@ import * as vscode from "vscode";
 import * as path from "node:path";
 import { SessionManager } from "./authFlow";
 import type { StoredSession } from "./classClient";
-import { ClassTreeNode, ClassesProvider, registerClassCommands } from "./classesView";
+import { LearningsPage, registerClassesPage } from "./classesPanel";
+import { registerClassCommands } from "./classCommands";
+import { ClassTreeNode, ClassesProvider } from "./classesTree";
 import {
   Correction,
   FeedbackLine,
@@ -229,6 +231,8 @@ export interface TeacherApi {
   classesView: vscode.TreeView<ClassTreeNode>;
   sessions: SessionManager;
   statusBar: vscode.StatusBarItem;
+  /** The My Learnings tab, which takes what its page sends. */
+  learnings: LearningsPage;
   refresh(): void;
 }
 
@@ -248,8 +252,8 @@ export function activate(context: vscode.ExtensionContext): TeacherApi {
     return vscode.commands.executeCommand("setContext", "agenticTeacher.signedIn", s !== null);
   });
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
-  statusBar.command = "agenticTeacher.corrections.focus";
-  statusBar.tooltip = "Show the Class Teacher corrections";
+  statusBar.command = "agenticTeacher.openClassesPage";
+  statusBar.tooltip = "Class Teacher: My Learnings";
 
   const updateStatus = () => {
     const t = totals(corrections.sessions);
@@ -347,6 +351,7 @@ pre{background:var(--vscode-textCodeBlock-background);padding:10px;overflow:auto
     }),
   );
   registerClassCommands(context, sessions, classes);
+  const learnings = registerClassesPage(context, sessions, classes);
 
   const root = workspaceRoot();
   if (root) {
@@ -363,7 +368,7 @@ pre{background:var(--vscode-textCodeBlock-background);padding:10px;overflow:auto
   }
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refresh));
 
-  return { corrections, profiles, progress, classes, classesView, sessions, statusBar, refresh };
+  return { corrections, profiles, progress, classes, classesView, sessions, statusBar, learnings, refresh };
 }
 
 export function deactivate(): void {}

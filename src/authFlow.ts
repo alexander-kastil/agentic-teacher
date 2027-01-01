@@ -3,6 +3,7 @@ import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import * as vscode from "vscode";
 import { ClassBuilderClient, HttpError, StoredSession, normalizeServerUrl } from "./classClient";
+import { ConnectCode } from "./connectCode";
 import { InvitationLink } from "./invitationLink";
 
 const SESSION_SECRET_KEY = "agenticTeacher.session";
@@ -40,6 +41,7 @@ export class SessionManager {
   }
 
   async setSession(session: StoredSession | null): Promise<void> {
+    const previous = await this.getSession();
     this.cached = session;
     if (session) {
       await this.context.secrets.store(SESSION_SECRET_KEY, JSON.stringify(session));
@@ -48,6 +50,12 @@ export class SessionManager {
     }
     await vscode.commands.executeCommand("setContext", "agenticTeacher.signedIn", session !== null);
     this.changed.fire(session);
+    // Signed out or replaced: the server ends the connection, this PC does not wait for its answer.
+    if (previous?.authMode === "connection" && previous.refreshToken !== session?.refreshToken) void this.endConnection(previous);
+  }
+
+  private async endConnection(session: StoredSession): Promise<void> {
+    await new ClassBuilderClient({ session }).endConnection().catch(() => undefined);
   }
 
   async getClient(): Promise<ClassBuilderClient | null> {
@@ -56,6 +64,8 @@ export class SessionManager {
     return new ClassBuilderClient({
       session,
       onSessionUpdated: async (updated) => {
+        // A renewal that answers late must not bring a replaced connection back.
+        if (updated.authMode === "connection" && (await this.getSession())?.refreshToken !== updated.refreshToken) return;
         await this.setSession(updated);
       },
     });
@@ -195,6 +205,40 @@ export class SessionManager {
       );
     } catch (err) {
       void vscode.window.showErrorMessage(`Could not add the invitation: ${invitationProblem(err)}`);
+      return null;
+    }
+  }
+
+  /** Signs in as the person who made the code on a class page; courseId is that class. */
+  async connectWithCode({ serverUrl, code }: ConnectCode): Promise<{ session: StoredSession; courseId: string } | null> {
+    try {
+      const existing = await this.getSession();
+      const redeemed = await new ClassBuilderClient({ session: { serverUrl, authMode: "none" } }).redeemConnectCode(code);
+      const session = await this.withName({
+        serverUrl,
+        authMode: "connection",
+        accessToken: redeemed.accessToken,
+        refreshToken: redeemed.refreshToken,
+        expiresAt: redeemed.expiresAt,
+      });
+      const samePerson =
+        existing?.serverUrl === serverUrl && session.userName !== undefined && existing.userName === session.userName && !!existing.isGuest === !!session.isGuest;
+      if (existing && !samePerson) {
+        const answer = await vscode.window.showWarningMessage(
+          `You are signed in${existing.userName ? ` as ${existing.userName}` : ""}. Opening "${redeemed.courseTitle}" replaces this sign-in.`,
+          { modal: true },
+          "Continue",
+        );
+        if (!answer) {
+          await this.endConnection(session);
+          return null;
+        }
+      }
+      await this.setSession(session);
+      await this.saveServerUrl(serverUrl).catch(() => undefined);
+      return { session, courseId: redeemed.courseId };
+    } catch (err) {
+      void vscode.window.showErrorMessage(err instanceof HttpError && err.status === 404 ? "This code was already used or has expired." : invitationProblem(err));
       return null;
     }
   }

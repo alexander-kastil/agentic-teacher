@@ -36,12 +36,14 @@ When you run **Download Class**, the extension fetches the full course export (`
 
 The **Class Teacher** activity bar container opens four views:
 
-- **Classes**: lists every course visible to your signed-in account (`Course > Module > Demo / Lab > Asset`), with sessions kept in VS Code SecretStorage. Inline download icons unpack a whole class, a module, a single demo or lab (`README.md` plus its assets), an individual asset, or all demo and lab assets into your workspace. For a guest the view is titled **My Learnings** and also lists modules bought on their own, quizzes and instructions; a quiz or an instruction opens in the browser.
+- **Classes**: lists every course visible to your signed-in account (`Course > Module > Demos / Labs`), with sessions kept in VS Code SecretStorage. A click on a module, demo or lab opens it in **My Learnings**. Inline download icons unpack a whole class, a module, the files of a demo or lab, or all demo and lab assets into your workspace. For a guest the view is titled **My Learnings** and also lists modules bought on their own, quizzes and instructions; a quiz or an instruction opens in the browser.
 - **Corrections**: a correction is a rule hold or review note from a Claude Code session, linked to the file it names. Each session appears newest first with counts (`held`, `notes`, `passed`), listing holds, gate notes (verdict `note` for a mastered rule or a file past `maxHolds`), and review notes. A multi-rule hold shows `+N more` and expands into one child per rule with its `Source`. Click an entry to open its file, use thumbs up (**Agree**) or thumbs down (**Disagree**, with optional comment) to record feedback, or right-click and choose **Show Correction** for the full detail panel.
 - **Profiles**: lists every profile file in `.work/agentic-teacher/` (`README.md` and `*.draft.md` excluded) with its `## rule` headings as children. Click a rule to jump straight to that heading.
 - **Progress**: reads `.work/agentic-teacher/log/progress.json`, grouping rules by profile (`N of M mastered`) with hold counts, passes since the last hold, and a check icon once mastered.
 
-The status bar shows `Teacher: <holds> held · <notes> notes` for the open workspace; clicking it focuses **Corrections**.
+**My Learnings** is a page in the editor: your classes as cards, the page of a class with its modules, and the page of a module with its teaching, demo guides and lab guides. The navigation on its left collapses with Alt+Shift+B.
+
+The status bar shows `Teacher: <holds> held · <notes> notes` for the open workspace; clicking it opens **My Learnings**.
 
 ## Commands
 
@@ -49,7 +51,9 @@ The status bar shows `Teacher: <holds> held · <notes> notes` for the open works
 | --- | --- |
 | **Class Teacher: Sign In** | Connect to a Class Builder server and store the session in SecretStorage |
 | **Class Teacher: Add Invitation Link** | Paste the link from an invitation to sign in with it, or to add it to your guest account |
+| **Class Teacher: Connect with Code** | Sign in with a one-time code from the page of a class, without an invitation |
 | **Class Teacher: Sign Out** | Clear the stored session |
+| **Class Teacher: My Learnings** | Open your classes, teachings and guides as a page in the editor |
 | **Class Teacher: Refresh Classes** | Reload classes, modules, demos, labs, and assets |
 | **Class Teacher: Download Class** | Download and extract a full class with unpacked demo and lab assets |
 | **Class Teacher: Download Demo & Lab Assets** | Download and extract all demo and lab assets of a class |

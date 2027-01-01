@@ -1,0 +1,110 @@
+<!-- The page of one class and of one setup guide. The slots are read as page.html says. -->
+<template id="bar">
+  <div class="bar">
+    <button type="button" class="back" aria-label="Back to {{level}}" data-msg="{{message}}">{{icon}}{{back}}</button>
+    {{heading}}{{end}}
+  </div>
+</template>
+
+<template id="bar-title">
+  <h1>{{title}}</h1>
+</template>
+
+<template id="class">
+  {{bar}}
+  <div class="card description{{pictured}}">
+    <div class="about">{{tags}}{{level}}{{description}}<div class="logistics">{{logistics}}</div></div>
+    {{picture}}
+  </div>
+  <h2 class="content-heading">Class content</h2>
+  <ol class="grid">{{modules}}{{quiz}}</ol>
+</template>
+
+<template id="tags">
+  <ul class="tags">{{items}}</ul>
+</template>
+
+<template id="level">
+  <p class="level">{{level}}</p>
+</template>
+
+<template id="prose">
+  <div class="prose">{{content}}</div>
+</template>
+
+<template id="picture">
+  <img class="picture" src="{{src}}" alt="">
+</template>
+
+<template id="part">
+  <details class="part" data-part="{{key}}"><summary><h2>{{heading}}</h2>{{chevron}}</summary>{{body}}</details>
+</template>
+
+<template id="list">
+  <ul>{{items}}</ul>
+</template>
+
+<template id="item">
+  <li>{{content}}</li>
+</template>
+
+<template id="setup-guide">
+  <li><button type="button" class="link" data-msg="{{message}}">{{title}}</button></li>
+</template>
+
+<template id="facts">
+  <div class="facts">{{facts}}</div>
+</template>
+
+<template id="fact">
+  <span data-tip="{{tip}}" data-tip-sub="{{sub}}">{{value}}{{label}}</span>
+</template>
+
+<!-- A number and its word, with the space between them. -->
+<template id="number">
+  <b>{{value}}</b>&#32;
+</template>
+
+<template id="module-card">
+  <li class="card module" data-msg="{{message}}">
+    <div class="head"><span class="number">{{number}}</span><h3>{{title}}</h3></div>
+    {{topics}}
+    <div class="actions">{{stats}}{{start}}</div>
+  </li>
+</template>
+
+<template id="topics">
+  <ul class="topics">{{items}}</ul>
+</template>
+
+<template id="stats">
+  <div class="stats">{{items}}</div>
+</template>
+
+<template id="stat">
+  <span>{{number}}{{label}}</span>
+</template>
+
+<template id="start">
+  <button type="button" class="start" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" data-msg="{{message}}">{{icon}}Start</button>
+</template>
+
+<template id="quiz">
+  <li class="card module">
+    <div class="head"><span class="number">{{icon}}</span><h3>Quiz</h3></div>
+    <div class="actions">{{stats}}{{start}}</div>
+  </li>
+</template>
+
+<template id="quiz-start">
+  <a class="start" aria-label="{{label}}" data-tip="{{tip}}" data-tip-sub="{{sub}}" href="{{url}}">Start</a>
+</template>
+
+<template id="setup">
+  {{bar}}
+  <div class="card text prose">{{content}}{{downloads}}</div>
+</template>
+
+<template id="link">
+  <a href="{{url}}">{{text}}</a>
+</template>

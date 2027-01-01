@@ -1,0 +1,59 @@
+<!--
+  The HTML of My Learnings, filled by src/template.ts: {{name}} is escaped unless it is HTML already.
+  name="{{value}}" is left out without a value, ?name="{{value}}" is a boolean attribute.
+  A line break between two tags or slots is dropped, every other one reads as a space.
+  Here: the document, the list of classes and what stands on the page without one.
+-->
+<template id="page">
+  <!doctype html><html lang="en"><head><meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{styleSource}}; script-src 'nonce-{{nonce}}';{{images}}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style nonce="{{nonce}}">{{style}}</style>
+  <script nonce="{{nonce}}">{{headScript}}</script>
+  </head><body>{{body}}
+  <script nonce="{{nonce}}" data-mermaid="{{mermaid}}">{{script}}</script>
+  </body></html>
+</template>
+
+<template id="account">
+  <div class="account">{{user}}<button type="button" id="sign-out">Sign Out</button></div>
+</template>
+
+<template id="user">
+  <span class="user">{{name}}</span>
+</template>
+
+<template id="signed-out">
+  <div class="state"><button type="button" id="sign-in">Sign In</button></div>
+</template>
+
+<template id="loading">
+  <p class="state" role="status">Loading My Learnings...</p>
+</template>
+
+<template id="busy">
+  <div class="card busy" role="status" aria-label="Loading"></div>
+</template>
+
+<template id="error">
+  <p class="state" role="alert">{{text}}</p>
+</template>
+
+<template id="empty">
+  <p class="state">My Learnings is empty.</p>
+</template>
+
+<template id="grid">
+  <ul class="grid">{{cards}}</ul>
+</template>
+
+<template id="card">
+  <li class="card" tabindex="0" role="{{role}}" data-msg="{{message}}">
+    <div class="image{{missing}}">{{picture}}{{mark}}</div>
+    <h2>{{title}}</h2>
+  </li>
+</template>
+
+<template id="card-image">
+  <img src="{{src}}" alt="{{alt}}">
+</template>

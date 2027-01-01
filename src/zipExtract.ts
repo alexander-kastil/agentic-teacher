@@ -187,6 +187,32 @@ export function listZipEntries(buf: Buffer): ZipEntryInfo[] {
   return entries;
 }
 
+/** The files of an archive, as their paths inside it. */
+function fileNames(entries: ZipEntryInfo[]): string[] {
+  return entries.filter((e) => !e.isDirectory).flatMap((e) => {
+    const rel = safeArchivePath(e.name);
+    return rel && !isOsNoise(rel) ? [rel] : [];
+  });
+}
+
+/**
+ * The top folder of the archive that has the name of the folder it is unpacked into, as a prefix, so that it is not made twice.
+ * Empty when there is none, or when it holds a readme of its own, which would take the place of the guide.
+ */
+function ownFolder(entries: ZipEntryInfo[], destDir: string): string {
+  const name = `${path.basename(path.resolve(destDir))}/`.toLowerCase();
+  const inside = fileNames(entries).filter((f) => f.toLowerCase().startsWith(name));
+  if (inside.length === 0 || inside.some((f) => f.toLowerCase() === `${name}readme.md`)) return "";
+  return inside[0].slice(0, name.length);
+}
+
+/** Where the files of an archive would land below destDir, in lower case as Windows compares them. */
+export function plannedFiles(buf: Buffer, destDir: string): string[] {
+  const entries = listZipEntries(buf);
+  const own = ownFolder(entries, destDir);
+  return fileNames(entries).map((f) => (f.startsWith(own) ? f.slice(own.length) : f).toLowerCase());
+}
+
 /** Extracts a ZIP buffer into destDir and returns the normalized relative paths of all written files. */
 export function extractZip(buf: Buffer, destDir: string, options: ExtractZipOptions = {}): string[] {
   const entries = listZipEntries(buf);
@@ -194,7 +220,7 @@ export function extractZip(buf: Buffer, destDir: string, options: ExtractZipOpti
   fs.mkdirSync(root, { recursive: true });
   const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
   const skipPrefixes = (options.skipPrefixes ?? []).map((p) => p.replace(/\\/g, "/").replace(/^\/+/, ""));
-  const stripPrefix = options.stripPrefix ? options.stripPrefix.replace(/\\/g, "/").replace(/^\/+/, "") : "";
+  const stripPrefix = options.stripPrefix?.replace(/\\/g, "/").replace(/^\/+/, "") ?? ownFolder(entries, root);
 
   const written: string[] = [];
   let totalBytes = 0;

@@ -2,7 +2,7 @@
   "name": "class-teacher",
   "displayName": "Class Teacher",
   "description": "Browse and download Class Builder classes, demos, labs and assets in VS Code, and review agentic-teacher corrections, profiles and rule progress.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "integrations-at",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -94,10 +94,22 @@
         "icon": "$(link)"
       },
       {
+        "command": "agenticTeacher.connectWithCode",
+        "title": "Connect with Code",
+        "category": "Class Teacher",
+        "icon": "$(plug)"
+      },
+      {
         "command": "agenticTeacher.signOut",
         "title": "Sign Out",
         "category": "Class Teacher",
         "icon": "$(sign-out)"
+      },
+      {
+        "command": "agenticTeacher.openClassesPage",
+        "title": "My Learnings",
+        "category": "Class Teacher",
+        "icon": "$(library)"
       },
       {
         "command": "agenticTeacher.refreshClasses",
@@ -142,6 +154,17 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "agenticTeacher.downloadFiles",
+        "title": "Download",
+        "category": "Class Teacher",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticTeacher.openInLearnings",
+        "title": "Open in My Learnings",
+        "category": "Class Teacher"
+      },
+      {
         "command": "agenticTeacher.agree",
         "title": "Agree",
         "category": "Class Teacher",
@@ -168,6 +191,11 @@
     "menus": {
       "view/title": [
         {
+          "command": "agenticTeacher.openClassesPage",
+          "when": "view == agenticTeacher.classes",
+          "group": "navigation@0"
+        },
+        {
           "command": "agenticTeacher.refreshClasses",
           "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
           "group": "navigation@1"
@@ -178,14 +206,19 @@
           "group": "navigation@2"
         },
         {
+          "command": "agenticTeacher.connectWithCode",
+          "when": "view == agenticTeacher.classes",
+          "group": "navigation@3"
+        },
+        {
           "command": "agenticTeacher.signIn",
           "when": "view == agenticTeacher.classes && !agenticTeacher.signedIn",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "agenticTeacher.signOut",
           "when": "view == agenticTeacher.classes && agenticTeacher.signedIn",
-          "group": "navigation@3"
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
@@ -210,14 +243,19 @@
           "group": "inline@1"
         },
         {
-          "command": "agenticTeacher.downloadDemo",
-          "when": "view == agenticTeacher.classes && viewItem == demo",
+          "command": "agenticTeacher.downloadFiles",
+          "when": "view == agenticTeacher.classes && viewItem =~ /^(demo|lab)-files$/",
           "group": "inline@1"
         },
         {
+          "command": "agenticTeacher.downloadDemo",
+          "when": "view == agenticTeacher.classes && viewItem =~ /^demo(-files)?$/",
+          "group": "navigation@1"
+        },
+        {
           "command": "agenticTeacher.downloadLab",
-          "when": "view == agenticTeacher.classes && viewItem == lab",
-          "group": "inline@1"
+          "when": "view == agenticTeacher.classes && viewItem =~ /^lab(-files)?$/",
+          "group": "navigation@1"
         },
         {
           "command": "agenticTeacher.downloadAsset",
@@ -252,13 +290,21 @@
         {
           "command": "agenticTeacher.downloadAsset",
           "when": "false"
+        },
+        {
+          "command": "agenticTeacher.downloadFiles",
+          "when": "false"
+        },
+        {
+          "command": "agenticTeacher.openInLearnings",
+          "when": "false"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "agenticTeacher.classes",
-        "contents": "Sign in to browse and download classes, demos, labs and assets.\n[Sign In](command:agenticTeacher.signIn)\n[Add Invitation Link](command:agenticTeacher.addInvitation)",
+        "contents": "Sign in to browse and download classes, demos, labs and assets.\n[Sign In](command:agenticTeacher.signIn)\n[Add Invitation Link](command:agenticTeacher.addInvitation)\n[Connect with Code](command:agenticTeacher.connectWithCode)",
         "when": "!agenticTeacher.signedIn"
       },
       {
@@ -349,10 +395,10 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "test:unit": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
-    "test:integration": "npm run compile && vscode-test",
-    "test": "npm run test:unit && vscode-test",
+    "test:integration": "npm run compile && vscode-test --config test/.vscode-test.mjs",
+    "test": "npm run test:unit && vscode-test --config test/.vscode-test.mjs",
     "vscode:prepublish": "npm run compile",
-    "package": "vsce package"
+    "package": "vsce package --out out"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -363,5 +409,8 @@
     "@vscode/vsce": "^4.0.0",
     "mocha": "^12.0.3",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "mermaid": "^12.4.1"
   }
 }

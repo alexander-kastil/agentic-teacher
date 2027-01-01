@@ -2,6 +2,23 @@
 
 All notable changes to **Class Teacher** are documented in this file.
 
+## [0.5.0] - 2027-01-01
+
+### Added
+- **My Learnings** opens as a page in the editor, from the status bar, the title bar of the Classes view or the Command Palette. It shows your classes as cards, and your name with **Sign Out** on top.
+- **Class and module pages**: a class opens with its description and module cards. A module opens with its teaching as one text, and a navigation on the left lists the teachings, demos and labs of the class. The navigation collapses to icons with Alt+Shift+B.
+- **Guides** for demos and labs in the same page, with images, drawn Mermaid diagrams and a copy button on every code block.
+- **Class Teacher: Connect with Code** signs in with a one-time code from the page of a class, without an invitation. The class opens in My Learnings.
+- Starter and solution of a demo or lab download together in one step.
+
+### Changed
+- The Classes view groups a module into demos and labs, numbers them and puts the download on each entry. A click opens the guide in My Learnings.
+- The status bar entry opens My Learnings.
+
+### Fixed
+- A download no longer creates a folder inside a folder of the same name.
+- Every level of a downloaded class shows as its own row in the Explorer. An empty `.gitkeep` marks folders that hold only one other folder.
+
 ## [0.4.0] - 2027-01-01
 
 ### Changed
