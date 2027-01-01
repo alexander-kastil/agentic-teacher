@@ -57,4 +57,23 @@ describe("placeFiles", () => {
     write(dest, "lab/starter", "a file\n");
     assert.throws(() => findChanged(stage, dest), /There is a file at .*starter\./);
   });
+
+  it("places the missing files next to an edited one when nothing is named", () => {
+    write(dest, "lab/README.md", "my note\n");
+    assert.deepEqual(findChanged(stage, dest), ["lab/README.md"]);
+    assert.equal(fs.existsSync(path.join(dest, "lab", "starter")), false, "comparing writes nothing");
+    placeFiles(stage, dest);
+    assert.equal(read("lab/README.md"), "my note\n");
+    assert.equal(read("lab/starter/app.ts"), "const a = 1;\n");
+  });
+
+  it("does not write an identical file again", () => {
+    write(dest, "lab/README.md", "# Lab\n");
+    const old = new Date("2020-01-01T00:00:00Z");
+    fs.utimesSync(path.join(dest, "lab", "README.md"), old, old);
+    const changed = findChanged(stage, dest);
+    assert.deepEqual(changed, []);
+    placeFiles(stage, dest, changed);
+    assert.equal(fs.statSync(path.join(dest, "lab", "README.md")).mtime.getTime(), old.getTime());
+  });
 });
