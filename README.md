@@ -77,9 +77,7 @@ The status bar shows `Teacher: <holds> held · <notes> notes` for the open works
 
 ## Settings
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `agenticTeacher.serverUrl` | `https://class-builder-mcp.integrations.at` | Base URL of the Class Builder server. Signing in or adding an invitation link sets it |
+- `agenticTeacher.serverUrl`: base URL of the Class Builder server. Signing in or adding an invitation link sets it. Default: `https://class-builder-mcp.integrations.at`.
 
 ## Local mod files
 
@@ -94,4 +92,4 @@ Written by the `agentic-teacher` Claude Code mod under the workspace root:
 
 MIT. See [LICENSE](LICENSE).
 
-<a href="https://class-builder.app"><img src="https://class-builder.app/class-builder-brand-lockup-gold-on-dark-470x144.webp" alt="Class Builder" width="160"></a>
+<a href="https://class-builder.app"><img src="docs/images/class-builder-brand-lockup-on-dark-480x532.webp" alt="Class Builder" width="120"></a>
