@@ -2,7 +2,7 @@
   "name": "class-teacher",
   "displayName": "Class Teacher",
   "description": "Browse and download Class Builder classes, demos, labs and assets in VS Code, and review agentic-teacher corrections, profiles and rule progress.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "integrations-at",
   "license": "MIT",
   "icon": "media/icon.png",

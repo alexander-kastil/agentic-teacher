@@ -2,7 +2,10 @@
 
 All notable changes to **Class Teacher** are documented in this file.
 
-## [Unreleased]
+## [0.5.1] - 2027-01-01
+
+### Changed
+- The README says what the extension does today and shows My Learnings.
 
 ### Fixed
 - Links in downloaded guides lead to the guide, file or folder in the download. A link to something the class does not hand out keeps its words.

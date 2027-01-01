@@ -1,7 +1,5 @@
 # Class Teacher setup guide
 
-![Class Teacher in VS Code](docs/images/class-teacher-main.png)
-
 This guide is for two readers:
 
 - **Learning developers** who work through labs with Claude Code and want a teacher that corrects the agent against the course's rules.
