@@ -7,6 +7,8 @@ import { extractZip, isExtractableZipName, isZipBuffer } from "./zipExtract";
 export interface DownloadResult {
   rootDir: string;
   files: string[];
+  /** Number of the learner's own files that were left as they are. */
+  kept?: number;
   guideFile?: string;
   mode?: "export" | "learner";
 }
