@@ -18,7 +18,7 @@ Two parts work together. The **agentic-teacher mod** runs inside Claude Code: it
 ## 2. Install the mod
 
 ```bash
-claude plugin marketplace add alexander-kastil/agentic-teacher
+claude plugin marketplace add alexander-kastil/class-teacher
 claude plugin install agentic-teacher-plugin@agentic-teacher
 ```
 
@@ -35,7 +35,7 @@ The mod loads its profiles at session start, so start a new Claude Code session 
 Install **Class Teacher** from the Visual Studio Marketplace:
 
 ```bash
-code --install-extension integrations-at.agentic-teacher
+code --install-extension integrations-at.class-teacher
 ```
 
 Or in VS Code: Extensions view (`Ctrl+Shift+X`), search for **Class Teacher**, and click **Install**. The **Get started with Class Teacher** walkthrough opens after the install; **Class Teacher: Open Welcome** in the command palette opens it again. Click the **Class Teacher** icon in the activity bar to open four views: Classes, Corrections, Profiles and Progress.

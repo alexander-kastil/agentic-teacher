@@ -5,7 +5,7 @@
 In a terminal, add the marketplace and install the mod:
 
 ```bash
-claude plugin marketplace add alexander-kastil/agentic-teacher
+claude plugin marketplace add alexander-kastil/class-teacher
 claude plugin install agentic-teacher-plugin@agentic-teacher
 ```
 

@@ -1,8 +1,8 @@
 {
-  "name": "agentic-teacher",
+  "name": "class-teacher",
   "displayName": "Class Teacher",
   "description": "Browse and download Class Builder classes, demos, labs and assets in VS Code, and review agentic-teacher corrections, profiles and rule progress.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "integrations-at",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -17,11 +17,11 @@
   },
   "homepage": "https://class-builder.app",
   "bugs": {
-    "url": "https://github.com/alexander-kastil/agentic-teacher/issues"
+    "url": "https://github.com/alexander-kastil/class-teacher/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/alexander-kastil/agentic-teacher.git"
+    "url": "https://github.com/alexander-kastil/class-teacher.git"
   },
   "engines": {
     "vscode": "^1.100.0"

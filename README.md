@@ -9,7 +9,7 @@ Browse [Class Builder](https://class-builder.app) classes, unpack demos, labs, a
 1. Open the Extensions view (`Ctrl+Shift+X`), search for **Class Teacher**, and click **Install**, or run:
 
 ```bash
-code --install-extension integrations-at.agentic-teacher
+code --install-extension integrations-at.class-teacher
 ```
 
 2. Click the **Class Teacher** icon in the activity bar.

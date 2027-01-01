@@ -57,7 +57,7 @@ describe("Class Teacher extension", () => {
   const feedbackFile = () => path.join(root(), ".work", "agentic-teacher", "log", "feedback.jsonl");
 
   before(async () => {
-    const ext = vscode.extensions.getExtension<TeacherApi>("integrations-at.agentic-teacher");
+    const ext = vscode.extensions.getExtension<TeacherApi>("integrations-at.class-teacher");
     assert.ok(ext, "extension is installed in the test host");
     api = await ext.activate();
     assert.equal(ext.isActive, true);
@@ -89,7 +89,7 @@ describe("Class Teacher extension", () => {
   });
 
   it("contributes the walkthrough, its step files, the icon and the Corrections welcome view", () => {
-    const ext = vscode.extensions.getExtension("integrations-at.agentic-teacher")!;
+    const ext = vscode.extensions.getExtension("integrations-at.class-teacher")!;
     const pkg = ext.packageJSON;
     const walk = pkg.contributes.walkthroughs[0];
     assert.equal(walk.id, "getStarted");

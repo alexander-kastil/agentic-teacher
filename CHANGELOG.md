@@ -2,6 +2,20 @@
 
 All notable changes to **Class Teacher** are documented in this file.
 
+## [0.4.0] - 2027-01-01
+
+### Changed
+- The extension id is now `integrations-at.class-teacher` (before: `integrations-at.agentic-teacher`).
+
+### Added
+- **Class Teacher: Add Invitation Link** signs a guest in with the link from an invitation, or adds it to the guest account.
+- **My Learnings** view for guests, which also lists modules bought on their own, quizzes and instructions.
+
+### Fixed
+- Downloads no longer overwrite the learner's own files: one question lists the files that differ (**Keep My Files** or **Replace**), and a failed download leaves nothing behind.
+- The teacher eval deletes only inside the lab folder.
+- A teacher reply without a usable verdict no longer counts as a pass.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
