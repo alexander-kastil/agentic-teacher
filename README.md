@@ -92,4 +92,4 @@ Written by the `agentic-teacher` Claude Code mod under the workspace root:
 
 MIT. See [LICENSE](LICENSE).
 
-<a href="https://class-builder.app"><img src="docs/images/class-builder-brand-lockup-on-dark-480x532.webp" alt="Class Builder" width="120"></a>
+<a href="https://class-builder.app"><img src="docs/images/class-builder-logo.png" alt="Class Builder" width="240"></a>
