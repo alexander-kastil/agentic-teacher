@@ -2,6 +2,14 @@
 
 All notable changes to **Class Teacher** are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Links in downloaded guides lead to the guide, file or folder in the download. A link to something the class does not hand out keeps its words.
+- Images of the guides are downloaded with them.
+- Two labs or demos of a module with the same name no longer overwrite each other.
+- Links in the readmes of starter and solution folders that lead out of the folder are adapted too.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

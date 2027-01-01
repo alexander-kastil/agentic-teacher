@@ -7,6 +7,7 @@ import { SessionManager } from "./authFlow";
 import { HttpError } from "./classClient";
 import type { DownloadResult } from "./classDownloader";
 import { sessionExpired } from "./classesTree";
+import { isEarlierForm } from "./guideLinks";
 import { findChanged, placeFiles } from "./placeFiles";
 
 export interface Download {
@@ -15,8 +16,8 @@ export interface Download {
   /** What was downloaded, in the message at the end. */
   label: string;
   openGuide?: boolean;
-  /** Writes everything into the staging folder. */
-  work(stageDir: string, report: (message: string) => void): Promise<DownloadResult>;
+  /** Writes everything into the staging folder. destDir is where it goes, to link to what already lies there. */
+  work(stageDir: string, report: (message: string) => void, destDir: string): Promise<DownloadResult>;
 }
 
 async function resolveDestDir(explicitDestDir?: string): Promise<string | undefined> {
@@ -79,13 +80,18 @@ async function staged(sessions: SessionManager, { title, work }: Download, destD
   try {
     const result = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title, cancellable: false },
-      (progress) => work(stageDir, (message) => progress.report({ message })),
+      (progress) => work(stageDir, (message) => progress.report({ message }), destDir),
     );
-    const changed = findChanged(stageDir, destDir);
+    const serverUrl = (await sessions.getSession())?.serverUrl ?? "";
+    const text = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel), "utf8");
+    const differing = findChanged(stageDir, destDir);
+    // Guides an earlier download wrote with links it could not resolve yet are replaced, not asked about.
+    const earlier = differing.filter((rel) => /\.md$/i.test(rel) && isEarlierForm(text(destDir, rel), text(stageDir, rel), serverUrl));
+    const changed = differing.filter((rel) => !earlier.includes(rel));
     const answer = changed.length > 0 && ask ? await askAboutChanged(changed, destDir) : "keep";
     if (!answer) return undefined;
     const kept = answer === "keep" ? changed.map((rel) => path.join(destDir, rel)) : [];
-    placeFiles(stageDir, destDir, answer === "replace" ? changed : []);
+    placeFiles(stageDir, destDir, [...earlier, ...(answer === "replace" ? changed : [])]);
 
     const inDest = (file: string) => path.join(destDir, path.relative(stageDir, file));
     const rootDir = inDest(result.rootDir);

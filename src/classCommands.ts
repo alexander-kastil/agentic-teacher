@@ -4,13 +4,10 @@ import * as vscode from "vscode";
 import { SessionManager } from "./authFlow";
 import { ClassBuilderClient, CourseSummary, DemoSummary, DownloadLink, ModuleSummary } from "./classClient";
 import {
-  DownloadResult,
-  ProgressCallback,
-  downloadAsset,
   downloadClass,
   downloadClassAssets,
   downloadDemoOrLab,
-  downloadItemAssets,
+  downloadEntryAssets,
   downloadModule,
   itemPath,
   moduleName,
@@ -123,7 +120,7 @@ export function registerClassCommands(context: vscode.ExtensionContext, sessions
       return downloadInto(sessions, destDirArg, {
         title: `${title}: ${course.title}`,
         label: labelled(course),
-        work: (stageDir, report) => take(client, course.id, course.slug, stageDir, report),
+        work: (stageDir, report, destDir) => take(client, course.id, course.slug, stageDir, report, destDir),
       });
     };
   register("downloadClass", ofClass("Download Class", (course) => course.title, downloadClass));
@@ -150,7 +147,7 @@ export function registerClassCommands(context: vscode.ExtensionContext, sessions
     return downloadInto(sessions, destDirArg, {
       title: `Download Module: ${title}`,
       label: title,
-      work: (stageDir, report) => downloadModule(client, courseSlug, id, stageDir, report),
+      work: (stageDir, report, destDir) => downloadModule(client, courseSlug, id, stageDir, report, destDir),
     });
   });
 
@@ -184,16 +181,16 @@ export function registerClassCommands(context: vscode.ExtensionContext, sessions
       title: `Download ${noun}: ${entry.title}`,
       label: entry.title,
       openGuide: true,
-      work: (stageDir, report) =>
-        downloadDemoOrLab(client, kind, courseSlug, moduleName(module), entry, stageDir, { includeAssets: true, onProgress: report }),
+      work: (stageDir, report, destDir) =>
+        downloadDemoOrLab(client, kind, courseSlug, moduleName(module), entry, stageDir, { includeAssets: true, onProgress: report, onDisk: destDir }),
     });
   };
   register("downloadDemo", ofEntry("demo", "Demo"));
   register("downloadLab", ofEntry("lab", "Lab"));
 
-  /** The folder of one lab or demo under the destination. */
-  const folderOf = (course: { slug: string }, module: { slug: string; sequence: number }, kind: Kind, item: { slug: string; sequence: number }) =>
-    path.join(sanitizeSegment(course.slug, "class"), moduleSegment(module), itemPath(kind, item));
+  /** The folder of one lab or demo under the one of its class. */
+  const entryDir = (module: Pick<ModuleSummary, "slug" | "sequence" | "labs" | "demos">, kind: Kind, item: { slug: string; sequence: number }) =>
+    `${moduleSegment(module)}/${itemPath(kind, item, kind === "lab" ? module.labs : module.demos)}`;
 
   /** The icon on a lab or demo: its one file, starter and solution together, or the choice among its other files. */
   register("downloadFiles", async (arg?: ClassTreeNode, destDirArg?: string) => {
@@ -203,15 +200,12 @@ export function registerClassCommands(context: vscode.ExtensionContext, sessions
     if (isPair(downloads)) {
       const client = await ensureClient(sessions);
       if (!client) return undefined;
-      const folder = folderOf(arg.course, arg.module, arg.type, item);
+      const dir = entryDir(arg.module, arg.type, item);
       // One staging folder for all of them: one question.
       return downloadInto(sessions, destDirArg, {
         title: `Download ${arg.type === "lab" ? "Lab" : "Demo"} Files: ${item.title}`,
         label: item.title,
-        work: async (stageDir: string, report: ProgressCallback): Promise<DownloadResult> => {
-          const rootDir = path.join(stageDir, folder);
-          return { rootDir, files: await downloadItemAssets(client, downloads, rootDir, report) };
-        },
+        work: (stageDir, report, destDir) => downloadEntryAssets(client, downloads, arg.course, arg.module.id, dir, stageDir, report, destDir),
       });
     }
     const labels = downloadLabels(downloads);
@@ -230,11 +224,11 @@ export function registerClassCommands(context: vscode.ExtensionContext, sessions
       void vscode.window.showWarningMessage("Select an asset in the Classes view first.");
       return undefined;
     }
-    const folder = folderOf(arg.course, arg.module, arg.itemKind, arg.item);
+    const dir = entryDir(arg.module, arg.itemKind, arg.item);
     return downloadInto(sessions, destDirArg, {
       title: `Download Asset: ${arg.download.name}`,
       label: arg.download.name,
-      work: (stageDir, report) => downloadAsset(client, arg.download, path.join(stageDir, folder), report),
+      work: (stageDir, report, destDir) => downloadEntryAssets(client, [arg.download], arg.course, arg.module.id, dir, stageDir, report, destDir),
     });
   });
 }

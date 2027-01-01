@@ -51,6 +51,8 @@ const archives: Record<string, Buffer> = {
   "flat-starter.zip": zip(["app.ts"]),
   "flat-solution.zip": zip(["app.ts"]),
   "readme.zip": zip([`${LAB}/README.md`, `${LAB}/app.ts`]),
+  "begin.zip": zip(["app/one.ts"]),
+  "end.zip": zip(["app/two.ts"]),
 };
 const link = (kind: string, name: string): DownloadLink => ({ kind, name, url: `k/s/${name}.zip` });
 const lab: LabSummary = { id: "l1", sequence: 1, slug: LAB, title: "Process doc", downloads: [link("starter", LAB), link("solution", `${LAB}-solution`)] };
@@ -118,6 +120,11 @@ describe("where a download lands", () => {
     const files = await downloadItemAssets(client, [link("starter", "flat-starter"), link("solution", "flat-solution")], at("flat"));
     assert.deepEqual(filesIn(at("flat")), ["solution/app.ts", "starter/app.ts"]);
     assert.deepEqual(files.sort(), ["solution/app.ts", "starter/app.ts"]);
+  });
+
+  it("puts a starter and a solution whose folders have the same name into starter and solution", async () => {
+    await downloadItemAssets(client, [link("starter", "begin"), link("solution", "end")], at("same"));
+    assert.deepEqual(filesIn(at("same")), ["solution/app/two.ts", "starter/app/one.ts"]);
   });
 
   it("keeps the folder of an archive with a readme of its own, which would take the guide's place", async () => {

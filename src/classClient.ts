@@ -168,6 +168,7 @@ export interface Teach {
 /** The parts of a class's manifest the resources read: its .teach file and where its texts are written. */
 export interface CourseMetadata {
   teach?: string;
+  deployment?: { guide?: string };
   modules?: Array<{
     id?: string;
     number?: number;
