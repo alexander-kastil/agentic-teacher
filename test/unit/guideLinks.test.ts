@@ -406,6 +406,11 @@ describe("markdown links", () => {
     assert.equal(drop("[![alt](a.png)](b.md) and [the `x` file](x.md)"), "alt and the `x` file");
   });
 
+  it("finds the first definition also in the second text it reads", () => {
+    const text = "See [the guide][g].\n\n[g]: ../guide.md\n[h]: https://example.com\n";
+    for (let run = 0; run < 2; run++) assert.equal(rewriteLinks(text, () => "b.md"), text.replace("../guide.md", "b.md"));
+  });
+
   it("leaves code of every kind alone", () => {
     const code = "    [a](a.md)\n\n~~~\n[b](b.md)\n~~~\n<!-- [c](c.md) -->\n``[d](d.md) ` ``\n";
     assert.equal(drop(code), code);
