@@ -109,8 +109,7 @@ export function rewriteLinks(text: string, decide: Decide): string {
       }
       if ((i === 0 || masked[i - 1] === "\n") && at !== "\n") {
         const line = masked.slice(i, (masked.indexOf("\n", i) + 1 || masked.length + 1) - 1);
-        DEFINITION.lastIndex = 0;
-        const found = DEFINITION.exec(line);
+        const [found] = line.matchAll(DEFINITION);
         if (found && found.index === 0) {
           const { target, result } = definitions.get(found[1].toLowerCase())!;
           const full = i + line.length + (masked[i + line.length] === "\n" ? 1 : 0);
